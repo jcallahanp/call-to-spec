@@ -174,7 +174,7 @@
 
   <h3>Trust live checks, not notes</h3>
   <ul>
-    <li><b>Health checks.</b> A script with 14 live checks runs at the start of every agent session and daily, with an alert to my phone on failure. Among them: the Worker answers, accepts a known-good record and rejects a broken one, the API keys are valid, the Boomi runtime is online and no run failed in 24 hours, public CI is green, a scan of both repos finds no API-key patterns and no recording or transcript files, and the review pages refuse unsigned access.</li>
+    <li><b>Health checks.</b> A script with 15 live checks runs at the start of every agent session and daily, with an alert to my phone on failure. Among them: the Worker answers, accepts a known-good record and rejects a broken one, the API keys are valid, the Boomi runtime is online and no run failed in 24 hours, public CI is green, a scan of both repos finds no API-key patterns and no recording or transcript files, the review pages refuse unsigned access, and the private builds repository holds no customer data.</li>
     <li><b>Assumptions register.</b> Every fact a plan depends on is a row with how and when it was verified and when to re-verify it. Agents may only rely on rows that are verified and still fresh. Example row: "Boomi runtime online", verified through Boomi's API, re-verified daily by the health checks.</li>
     <li><b>Decision log.</b> Design decisions are appended with the reason and who made them. Example: keep no call audio; delete the recording once it is transcribed, so there is less customer data to protect.</li>
   </ul>
