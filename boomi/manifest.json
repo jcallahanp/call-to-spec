@@ -1,0 +1,71 @@
+{
+ "folder": "Call-to-Spec",
+ "components": [
+  {
+   "name": "CTS Gateway",
+   "file": "components/01-cts-gateway.xml",
+   "type": "connector-settings",
+   "subType": "http",
+   "depends": []
+  },
+  {
+   "name": "CTS Call Secrets",
+   "file": "components/02-cts-call-secrets.xml",
+   "type": "processproperty",
+   "subType": "",
+   "depends": []
+  },
+  {
+   "name": "CTS Recording Listener",
+   "file": "components/03-cts-recording-listener.xml",
+   "type": "connector-action",
+   "subType": "wss",
+   "depends": []
+  },
+  {
+   "name": "CTS Ingest Call",
+   "file": "components/04-cts-ingest-call.xml",
+   "type": "connector-action",
+   "subType": "http",
+   "depends": []
+  },
+  {
+   "name": "CTS Call Ingest",
+   "file": "components/05-cts-call-ingest.xml",
+   "type": "process",
+   "subType": "",
+   "depends": [
+    "CTS Call Secrets",
+    "CTS Gateway",
+    "CTS Ingest Call",
+    "CTS Recording Listener"
+   ]
+  },
+  {
+   "name": "CTS Approval Listener",
+   "file": "components/06-cts-approval-listener.xml",
+   "type": "connector-action",
+   "subType": "wss",
+   "depends": []
+  },
+  {
+   "name": "CTS Open Build PR",
+   "file": "components/07-cts-open-build-pr.xml",
+   "type": "connector-action",
+   "subType": "http",
+   "depends": []
+  },
+  {
+   "name": "CTS Build Kickoff",
+   "file": "components/08-cts-build-kickoff.xml",
+   "type": "process",
+   "subType": "",
+   "depends": [
+    "CTS Approval Listener",
+    "CTS Call Secrets",
+    "CTS Gateway",
+    "CTS Open Build PR"
+   ]
+  }
+ ]
+}

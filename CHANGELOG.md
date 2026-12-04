@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Build kick-off: approving a review opens a pull request with a de-identified `BUILD-INSTRUCTIONS.md` in a builds repo (directly, or through an orchestrator via `APPROVAL_WEBHOOK_URL` and `POST /v1/github/pr {review_id}` in owner mode); privacy gate fails closed; example workflow that writes `BUILD-PLAN.md` with the Claude Code GitHub Action ([docs/calls.md](docs/calls.md#build-kick-off)).
 
+- Boomi pack ([docs/boomi.md](docs/boomi.md), [boomi/](boomi/)): the two live processes (CTS Call Ingest, CTS Build Kickoff) as generic component XML, a standard-library import script with `--dry-run` and `--deploy`, offline tests in CI, and a step-by-step install guide.
+
 ### Removed
 
 - `/v1/github/inbox` and `/v1/github/archive`: GitHub holds code and instructions, never call transcripts. `/v1/github/pr` stays.

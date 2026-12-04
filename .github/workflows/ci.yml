@@ -60,3 +60,7 @@ jobs:
       - name: Tests (checks, sample runs, parity data is current)
         working-directory: python
         run: pytest -q
+      - name: Boomi pack (import script dry run + offline tests, standard library only)
+        run: |
+          python3 boomi/import.py --dry-run
+          python3 -m unittest boomi/test_pack.py

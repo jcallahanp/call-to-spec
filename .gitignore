@@ -31,3 +31,6 @@ out/
 .DS_Store
 .idea/
 .vscode/
+
+# Boomi pack: ids written by boomi/import.py for your account
+boomi/ids.local.json

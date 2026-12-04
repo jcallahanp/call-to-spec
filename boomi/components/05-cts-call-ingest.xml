@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bns:Component xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bns="http://api.platform.boomi.com/" name="CTS Call Ingest" type="process"><bns:encryptedValues/><bns:description>A recorded call is ready -&gt; Worker ingest (store privately, transcribe per channel, spec over all of this customer's calls) -&gt; passed? -&gt; log -&gt; respond. Errors: retry once, then the run fails (ERROR) so process reporting shows it. Only IDs and summaries pass through Boomi.</bns:description><bns:object><process xmlns="" allowSimultaneous="true" enableUserLog="false" processLogOnErrorOnly="false" purgeDataImmediately="false" stopProcessingIfZeroDocuments="true" updateRunDates="false" workload="general"><shapes><shape image="start" name="shape1" shapetype="start" userlabel="Recording ready (POST /ws/simple/executeCtsRecording)" x="48.0" y="96.0"><configuration><connectoraction actionType="Listen" allowDynamicCredentials="NONE" connectorType="wss" hideSettings="false" operationId="{{ID:CTS Recording Listener}}"><parameters/><dynamicProperties/></connectoraction></configuration><dragpoints><dragpoint name="shape1.dragpoint1" toShape="shape2" x="176.0" y="104.0"/></dragpoints></shape><shape image="catcherrors_icon" name="shape2" shapetype="catcherrors" userlabel="Errors: retry once, then fail the run" x="192.0" y="96.0"><configuration><catcherrors catchAll="true" retryCount="1"/></configuration><dragpoints><dragpoint identifier="default" name="shape2.dragpoint1" text="Try" toShape="shape3" x="320.0" y="104.0"/><dragpoint identifier="error" name="shape2.dragpoint2" text="Catch" toShape="shape12" x="320.0" y="408.0"/></dragpoints></shape><shape image="dataprocess_icon" name="shape3" shapetype="dataprocess" userlabel="Read event, build ingest request" x="336.0" y="96.0"><configuration><dataprocess><step index="1" key="1" name="Custom Scripting" processtype="12"><dataprocessscript language="groovy2" useCache="true"><script>
+import java.util.Properties
+import java.io.InputStream
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import com.boomi.execution.ExecutionUtil
+String dpp(String n) { String v = ExecutionUtil.getDynamicProcessProperty(n); return v == null ? "" : v }
+void setDpp(String n, String v) { ExecutionUtil.setDynamicProcessProperty(n, v, false) }
+String ddp(Properties p, String n) { String v = p.getProperty("document.dynamic.userdefined." + n); return v == null ? "" : v }
+void out(Object o, Properties p) { dataContext.storeStream(new ByteArrayInputStream(JsonOutput.toJson(o).getBytes("UTF-8")), p) }
+def log = ExecutionUtil.getBaseLogger()
+/* Read an API response. The HTTP operations return errors as documents, so a non-JSON body or {"error": ...} fails the step here. */
+def apiJson(String step, InputStream is, Properties p = null) {
+    String txt = is.getText("UTF-8")
+    if (!txt.trim()) {
+        String meta = p == null ? "" : p.stringPropertyNames().findAll { it.toLowerCase().contains("status") || it.toLowerCase().contains("code") }.collect { it + "=" + p.getProperty(it) }.join(", ")
+        throw new Exception(step + ": empty response (HTTP error, see the connector log line before this step) " + meta)
+    }
+    def j
+    try { j = new JsonSlurper().parseText(txt) } catch (Exception e) { throw new Exception(step + ": response is not JSON: " + txt.take(300)) }
+    if (j instanceof Map &amp;&amp; j.error) throw new Exception(step + ": API error: " + String.valueOf(j.error).take(500))
+    return j
+}
+
+/* Recording event from the Worker -&gt; ingest request. Only IDs pass through Boomi, never call content. */
+for (int i = 0; i &lt; dataContext.getDataCount(); i++) {
+    Properties p = dataContext.getProperties(i)
+    String txt = dataContext.getStream(i).getText("UTF-8")
+    def j
+    try { j = new JsonSlurper().parseText(txt) } catch (Exception e) { throw new Exception("event: body is not JSON") }
+    String call = String.valueOf(j.call_sid ?: ""), rec = String.valueOf(j.recording_sid ?: "")
+    if (!(call ==~ /CA[0-9a-f]{32}/) || !(rec ==~ /RE[0-9a-f]{32}/)) throw new Exception("event: need call_sid CA... and recording_sid RE...")
+    setDpp("DPP_CALL_SID", call)
+    setDpp("DPP_STEP", "ingest")
+    log.info("event: call " + call + ", recording " + rec + ", " + (j.duration ?: "?") + " s, " + (j.channels ?: "?") + " channel(s)")
+    out([call_sid: call, recording_sid: rec], p)
+}
+</script></dataprocessscript></step></dataprocess></configuration><dragpoints><dragpoint name="shape3.dragpoint1" toShape="shape4" x="464.0" y="104.0"/></dragpoints></shape><shape image="documentproperties_icon" name="shape4" shapetype="documentproperties" userlabel="Bearer header" x="480.0" y="96.0"><configuration><documentproperties><documentproperty defaultValue="" isDynamicCredential="false" isTradingPartner="false" name="Dynamic Document Property - Authorization" persist="false" propertyId="dynamicdocument.Authorization" shouldEncrypt="false"><sourcevalues><parametervalue key="0" usesEncryption="false" valueType="definedparameter"><definedprocessparameter componentId="{{ID:CTS Call Secrets}}" componentName="CTS Call Secrets" propertyKey="3b9e1c55-2f4a-4d0e-8c6b-a1d27e90c4f3" propertyLabel="Worker Bearer"/></parametervalue></sourcevalues></documentproperty></documentproperties></configuration><dragpoints><dragpoint name="shape4.dragpoint1" toShape="shape5" x="608.0" y="104.0"/></dragpoints></shape><shape image="connectoraction_icon" name="shape5" shapetype="connectoraction" userlabel="POST /v1/calls/ingest (store, transcribe, spec)" x="624.0" y="96.0"><configuration><connectoraction actionType="Send" allowDynamicCredentials="NONE" connectionId="{{ID:CTS Gateway}}" connectorType="http" hideSettings="false" operationId="{{ID:CTS Ingest Call}}" parameter-profile="EMBEDDED|HttpParameterChooser|{{ID:CTS Ingest Call}}"><parameters/><dynamicProperties/></connectoraction></configuration><dragpoints><dragpoint name="shape5.dragpoint1" toShape="shape6" x="752.0" y="104.0"/></dragpoints></shape><shape image="dataprocess_icon" name="shape6" shapetype="dataprocess" userlabel="Read ingest result" x="768.0" y="96.0"><configuration><dataprocess><step index="1" key="1" name="Custom Scripting" processtype="12"><dataprocessscript language="groovy2" useCache="true"><script>
+import java.util.Properties
+import java.io.InputStream
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import com.boomi.execution.ExecutionUtil
+String dpp(String n) { String v = ExecutionUtil.getDynamicProcessProperty(n); return v == null ? "" : v }
+void setDpp(String n, String v) { ExecutionUtil.setDynamicProcessProperty(n, v, false) }
+String ddp(Properties p, String n) { String v = p.getProperty("document.dynamic.userdefined." + n); return v == null ? "" : v }
+void out(Object o, Properties p) { dataContext.storeStream(new ByteArrayInputStream(JsonOutput.toJson(o).getBytes("UTF-8")), p) }
+def log = ExecutionUtil.getBaseLogger()
+/* Read an API response. The HTTP operations return errors as documents, so a non-JSON body or {"error": ...} fails the step here. */
+def apiJson(String step, InputStream is, Properties p = null) {
+    String txt = is.getText("UTF-8")
+    if (!txt.trim()) {
+        String meta = p == null ? "" : p.stringPropertyNames().findAll { it.toLowerCase().contains("status") || it.toLowerCase().contains("code") }.collect { it + "=" + p.getProperty(it) }.join(", ")
+        throw new Exception(step + ": empty response (HTTP error, see the connector log line before this step) " + meta)
+    }
+    def j
+    try { j = new JsonSlurper().parseText(txt) } catch (Exception e) { throw new Exception(step + ": response is not JSON: " + txt.take(300)) }
+    if (j instanceof Map &amp;&amp; j.error) throw new Exception(step + ": API error: " + String.valueOf(j.error).take(500))
+    return j
+}
+
+/* Ingest result: route on passed; next request = notify {review_id}. */
+for (int i = 0; i &lt; dataContext.getDataCount(); i++) {
+    Properties p = dataContext.getProperties(i)
+    def j = apiJson("ingest", dataContext.getStream(i), p)
+    if (!(j instanceof Map) || !j.review_id) throw new Exception("ingest: unexpected response")
+    setDpp("DPP_PASSED", j.passed == true ? "true" : "false")
+    setDpp("DPP_REVIEW_ID", String.valueOf(j.review_id))
+    setDpp("DPP_CUSTOMER", String.valueOf(j.customer))
+    setDpp("DPP_SUMMARY", "customer " + j.customer + ", call " + j.call_number + " (calls " + (j.calls_merged ?: []).join(",") + "), passed=" + j.passed +
+           ", " + j.requirements + " requirement(s), " + j.open_questions + " open question(s), " + (j.failures ?: []).size() + " check failure(s)")
+    setDpp("DPP_STEP", "respond")
+    log.info("ingest: " + dpp("DPP_SUMMARY"))
+    out([review_id: j.review_id], p)
+}
+</script></dataprocessscript></step></dataprocess></configuration><dragpoints><dragpoint name="shape6.dragpoint1" toShape="shape7" x="896.0" y="104.0"/></dragpoints></shape><shape image="decision_icon" name="shape7" shapetype="decision" userlabel="Checks passed?" x="912.0" y="96.0"><configuration><decision comparison="equals" name="Checks passed?"><decisionvalue key="0" usesEncryption="false" valueType="process"><processparameter processproperty="DPP_PASSED" processpropertydefaultvalue=""/></decisionvalue><decisionvalue key="0" usesEncryption="false" valueType="static"><staticparameter staticproperty="true"/></decisionvalue></decision></configuration><dragpoints><dragpoint identifier="true" name="shape7.dragpoint1" text="True" toShape="shape8" x="1040.0" y="24.0"/><dragpoint identifier="false" name="shape7.dragpoint2" text="False" toShape="shape9" x="1040.0" y="184.0"/></dragpoints></shape><shape image="notify_icon" name="shape8" shapetype="notify" userlabel="Log: spec passed" x="1056.0" y="16.0"><configuration><notify disableEvent="true" enableUserLog="false" perExecution="false" title="CTS spec ready"><notifyMessage>{1}</notifyMessage><notifyMessageLevel>INFO</notifyMessageLevel><notifyParameters><parametervalue key="0" usesEncryption="false" valueType="process"><processparameter processproperty="DPP_SUMMARY" processpropertydefaultvalue=""/></parametervalue></notifyParameters></notify></configuration><dragpoints><dragpoint name="shape8.dragpoint1" toShape="shape10" x="1184.0" y="104.0"/></dragpoints></shape><shape image="notify_icon" name="shape9" shapetype="notify" userlabel="Warn: needs review" x="1056.0" y="176.0"><configuration><notify disableEvent="true" enableUserLog="false" perExecution="false" title="CTS spec needs review"><notifyMessage>{1}</notifyMessage><notifyMessageLevel>WARNING</notifyMessageLevel><notifyParameters><parametervalue key="0" usesEncryption="false" valueType="process"><processparameter processproperty="DPP_SUMMARY" processpropertydefaultvalue=""/></parametervalue></notifyParameters></notify></configuration><dragpoints><dragpoint name="shape9.dragpoint1" toShape="shape10" x="1184.0" y="104.0"/></dragpoints></shape><shape image="dataprocess_icon" name="shape10" shapetype="dataprocess" userlabel="Build response" x="1200.0" y="96.0"><configuration><dataprocess><step index="1" key="1" name="Custom Scripting" processtype="12"><dataprocessscript language="groovy2" useCache="true"><script>
+import java.util.Properties
+import java.io.InputStream
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import com.boomi.execution.ExecutionUtil
+String dpp(String n) { String v = ExecutionUtil.getDynamicProcessProperty(n); return v == null ? "" : v }
+void setDpp(String n, String v) { ExecutionUtil.setDynamicProcessProperty(n, v, false) }
+String ddp(Properties p, String n) { String v = p.getProperty("document.dynamic.userdefined." + n); return v == null ? "" : v }
+void out(Object o, Properties p) { dataContext.storeStream(new ByteArrayInputStream(JsonOutput.toJson(o).getBytes("UTF-8")), p) }
+def log = ExecutionUtil.getBaseLogger()
+/* Read an API response. The HTTP operations return errors as documents, so a non-JSON body or {"error": ...} fails the step here. */
+def apiJson(String step, InputStream is, Properties p = null) {
+    String txt = is.getText("UTF-8")
+    if (!txt.trim()) {
+        String meta = p == null ? "" : p.stringPropertyNames().findAll { it.toLowerCase().contains("status") || it.toLowerCase().contains("code") }.collect { it + "=" + p.getProperty(it) }.join(", ")
+        throw new Exception(step + ": empty response (HTTP error, see the connector log line before this step) " + meta)
+    }
+    def j
+    try { j = new JsonSlurper().parseText(txt) } catch (Exception e) { throw new Exception(step + ": response is not JSON: " + txt.take(300)) }
+    if (j instanceof Map &amp;&amp; j.error) throw new Exception(step + ": API error: " + String.valueOf(j.error).take(500))
+    return j
+}
+
+for (int i = 0; i &lt; dataContext.getDataCount(); i++) {
+    Properties p = dataContext.getProperties(i)
+    setDpp("DPP_STEP", "done")
+    out([ok: true, review_id: dpp("DPP_REVIEW_ID"), passed: dpp("DPP_PASSED") == "true"], p)
+}
+</script></dataprocessscript></step></dataprocess></configuration><dragpoints><dragpoint name="shape10.dragpoint1" toShape="shape11" x="1328.0" y="104.0"/></dragpoints></shape><shape image="returndocuments_icon" name="shape11" shapetype="returndocuments" userlabel="Respond" x="1344.0" y="96.0"><configuration><returndocuments/></configuration><dragpoints/></shape><shape image="documentproperties_icon" name="shape12" shapetype="documentproperties" userlabel="Keep the error" x="336.0" y="400.0"><configuration><documentproperties><documentproperty defaultValue="" isDynamicCredential="false" isTradingPartner="false" name="Dynamic Process Property - DPP_ERROR" persist="false" propertyId="process.DPP_ERROR" shouldEncrypt="false"><sourcevalues><parametervalue key="0" usesEncryption="false" valueType="track"><trackparameter defaultValue="" propertyId="meta.base.catcherrorsmessage" propertyName="Base - Try/Catch Message"/></parametervalue></sourcevalues></documentproperty></documentproperties></configuration><dragpoints><dragpoint name="shape12.dragpoint1" toShape="shape13" x="464.0" y="408.0"/></dragpoints></shape><shape image="dataprocess_icon" name="shape13" shapetype="dataprocess" userlabel="Log the error" x="480.0" y="400.0"><configuration><dataprocess><step index="1" key="1" name="Custom Scripting" processtype="12"><dataprocessscript language="groovy2" useCache="true"><script>
+import java.util.Properties
+import java.io.InputStream
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import com.boomi.execution.ExecutionUtil
+String dpp(String n) { String v = ExecutionUtil.getDynamicProcessProperty(n); return v == null ? "" : v }
+void setDpp(String n, String v) { ExecutionUtil.setDynamicProcessProperty(n, v, false) }
+String ddp(Properties p, String n) { String v = p.getProperty("document.dynamic.userdefined." + n); return v == null ? "" : v }
+void out(Object o, Properties p) { dataContext.storeStream(new ByteArrayInputStream(JsonOutput.toJson(o).getBytes("UTF-8")), p) }
+def log = ExecutionUtil.getBaseLogger()
+/* Read an API response. The HTTP operations return errors as documents, so a non-JSON body or {"error": ...} fails the step here. */
+def apiJson(String step, InputStream is, Properties p = null) {
+    String txt = is.getText("UTF-8")
+    if (!txt.trim()) {
+        String meta = p == null ? "" : p.stringPropertyNames().findAll { it.toLowerCase().contains("status") || it.toLowerCase().contains("code") }.collect { it + "=" + p.getProperty(it) }.join(", ")
+        throw new Exception(step + ": empty response (HTTP error, see the connector log line before this step) " + meta)
+    }
+    def j
+    try { j = new JsonSlurper().parseText(txt) } catch (Exception e) { throw new Exception(step + ": response is not JSON: " + txt.take(300)) }
+    if (j instanceof Map &amp;&amp; j.error) throw new Exception(step + ": API error: " + String.valueOf(j.error).take(500))
+    return j
+}
+
+log.severe("CTS Call Ingest failed at step " + dpp("DPP_STEP") + " for call " + dpp("DPP_CALL_SID") + ": " + dpp("DPP_ERROR").take(300))
+for (int i = 0; i &lt; dataContext.getDataCount(); i++) dataContext.storeStream(dataContext.getStream(i), dataContext.getProperties(i))
+</script></dataprocessscript></step></dataprocess></configuration><dragpoints><dragpoint name="shape13.dragpoint1" toShape="shape14" x="608.0" y="408.0"/></dragpoints></shape><shape image="exception_icon" name="shape14" shapetype="exception" userlabel="Fail the run" x="624.0" y="400.0"><configuration><exception stopProcessReturnSingleDoc="false" stopsingledoc="true" title="CTS Call Ingest failed"><exMessage>Step {1} failed for call {2}: {3}</exMessage><exParameters><parametervalue key="0" usesEncryption="false" valueType="process"><processparameter processproperty="DPP_STEP" processpropertydefaultvalue=""/></parametervalue><parametervalue key="1" usesEncryption="false" valueType="process"><processparameter processproperty="DPP_CALL_SID" processpropertydefaultvalue=""/></parametervalue><parametervalue key="2" usesEncryption="false" valueType="process"><processparameter processproperty="DPP_ERROR" processpropertydefaultvalue=""/></parametervalue></exParameters></exception></configuration><dragpoints/></shape></shapes></process></bns:object><bns:processOverrides><Overrides xmlns=""><Connections/><Operations/><PartnerOverrides/><Properties/><CrossReferenceOverrides/><PGPOverrides/><DefinedProcessPropertyOverrides><OverrideableDefinedProcessPropertyComponent componentId="{{ID:CTS Call Secrets}}"><OverrideableDefinedProcessPropertyValue key="3b9e1c55-2f4a-4d0e-8c6b-a1d27e90c4f3" name="Worker Bearer" overrideable="true"/></OverrideableDefinedProcessPropertyComponent></DefinedProcessPropertyOverrides></Overrides></bns:processOverrides></bns:Component>

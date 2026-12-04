@@ -166,6 +166,7 @@ Alpha, v0.1.0. The record format (schema v2) may change before 1.0. See [CHANGEL
 - [Checks: what they do and why](docs/checks.md)
 - [API reference](docs/api.md)
 - [Automatic call recording (optional)](docs/calls.md)
+- [Boomi pack: orchestrate calls from your Boomi account (optional)](docs/boomi.md)
 - [Self-hosting](docs/self-hosting.md)
 - [FAQ](docs/faq.md)
 
