@@ -69,7 +69,7 @@
   <figure>
     <svg class="diagram" viewBox="0 0 360 742" role="img" aria-labelledby="dg-t dg-d">
       <title id="dg-t">Architecture of the live system</title>
-      <desc id="dg-d">A phone call is recorded by Twilio on two channels. A Cloudflare Worker receives the recording event and hands it to a Boomi process. Boomi asks the Worker to ingest the call: Deepgram transcribes each channel, Claude extracts the spec, code checks every quote and retries once. The result is stored privately behind a signed review page with an Approve button. Boomi logs whether the checks passed and fails the run on errors. Approved spec to build kick-off is the next step, not live yet.</desc>
+      <desc id="dg-d">A phone call is recorded by Twilio on two channels. A Cloudflare Worker receives the recording event and hands it to a Boomi process. Boomi asks the Worker to ingest the call: Deepgram transcribes each channel, Claude extracts the spec, code checks every quote and retries once. The result is stored privately behind a signed review page with an Approve button. Boomi logs whether the checks passed and fails the run on errors. Pressing Approve sends an event to a second Boomi process, which asks the Worker to write de-identified build instructions and open a pull request in a private builds repository; a GitHub Action then writes a Boomi process design and test plan (design only, nothing is deployed).</desc>
       <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
 
       <rect class="box" x="10" y="8" width="340" height="62" rx="9"/>
@@ -119,16 +119,16 @@
       <line class="arr" x1="180" y1="658" x2="180" y2="682" marker-end="url(#ah)"/>
       <rect class="box next" x="10" y="684" width="340" height="50" rx="9"/>
       <text class="t" x="24" y="705">8 · Approved spec starts the build</text>
-      <text class="s" x="24" y="723">Next step: not live yet.</text>
+      <text class="s" x="24" y="723">Boomi opens a PR with instructions only; an agent writes the design.</text>
     </svg>
     <figcaption>Boomi gets call IDs and a short result (customer, passed or not, check failures) and logs only counts; the API keys stay in the Worker. GitHub never receives call data: no recordings, transcripts or quotes.</figcaption>
   </figure>
 
   <h3>What is live and what is not</h3>
   <ul>
-    <li><span class="status st-live">live</span> Steps 1-7 run in my accounts: a Twilio number, the Worker on Cloudflare, a Boomi process on Boomi's cloud, Deepgram, and Claude through my API key.</li>
+    <li><span class="status st-live">live</span> Steps 1-8 run in my accounts: a Twilio number, the Worker on Cloudflare, a Boomi process on Boomi's cloud, Deepgram, and Claude through my API key.</li>
     <li><span class="status st-live">tested</span> End to end with one staged call: two temporary Twilio numbers played a scripted, fictional conversation (text-to-speech). The Boomi run completed in 47 seconds, the spec passed every check, and the review page opens only with a signed link (one that carries a code and expires after 14 days). No real customer call has gone through it yet.</li>
-    <li><span class="status st-next">next</span> Step 8: Approve today only records the approval. Turning it into a build kick-off (instructions only, no call data) is the next piece of work.</li>
+    <li><span class="status st-live">tested</span> Step 8 with the same staged call: Approve → a second Boomi process ("Build Kickoff", 20.6 s) → a pull request in a private builds repo with de-identified instructions (customer shown only as an opaque id; no names, phone numbers, quotes or timestamps) → a GitHub Action committed a Boomi process design and test plan about 2.5 minutes later. It designs only; deploying the designed process is not built yet.</li>
   </ul>
   <p class="check">Check it: the Worker code for steps 2 and 4-7 is public in <a href="https://github.com/jcallahanp/call-to-spec/tree/main/api">api/</a>, documented in <a href="https://github.com/jcallahanp/call-to-spec/blob/main/docs/calls.md">docs/calls.md</a>. The Boomi process and my account settings are private. The public <a href="https://github.com/jcallahanp/call-to-spec/blob/main/docs/boomi.md">Boomi page</a> is a design note for other users and says the pack is not built yet: my running process has not been exported and documented for reuse.</p>
 </section>
