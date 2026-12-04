@@ -3,7 +3,8 @@
 The checks are plain code: [`engine/src/checks.ts`](../engine/src/checks.ts), mirrored exactly by [`python/pipeline/checks.py`](../python/pipeline/checks.py). They take the record and the transcripts and return a list of failure messages. An empty list means the record passed.
 
 ```ts
-import { check } from "call-to-spec";
+// engine/src/index.ts exports check(); the package is not published to npm yet: use the workspace
+// (inside this repository, `import { check } from "call-to-spec"` resolves to engine/src).
 const failures = check(record, { 1: call1Text, 2: call2Text });
 ```
 

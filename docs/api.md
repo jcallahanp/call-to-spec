@@ -8,7 +8,8 @@ In the examples, `$API` is your Worker URL, e.g. `https://<your-worker>.workers.
 
 - Request and response bodies are JSON. Send `content-type: application/json`.
 - Responses carry `cache-control: no-store`.
-- Errors: `{"error": "<message>"}` with status `400` (bad input, or an error from GitHub), `401` (missing key or token, or Anthropic rejected the key), `404` (unknown path or method), `502` (other Anthropic API error). Messages are cut to 500 characters.
+- Errors: `{"error": "<message>"}` with status `400` (bad input, or an error from GitHub), `401` (missing key or token, or Anthropic or GitHub rejected it), `404` (unknown path or method), `413` (body over 1,300,000 bytes; checked before parsing), `502` (other Anthropic API error). Messages are cut to 500 characters.
+- `repo` must be `owner/name` (letters, digits, `_`, `.`, `-`; no `.` or `..`). `branch` and `base` must be plain branch names (segments of the same characters, no `..`).
 - `calls` is always an array of transcript strings, oldest first: at least 1, at most 6, each under 200,000 characters.
 - No CORS headers are sent, so browsers on other sites cannot call the API. It is meant for servers, scripts and orchestration tools. (The web app does not use the API; it calls Anthropic directly.)
 
@@ -22,7 +23,7 @@ In the examples, `$API` is your Worker URL, e.g. `https://<your-worker>.workers.
 
 ## `GET /`
 
-Describes the API.
+Describes the API and reports the engine version.
 
 ```sh
 curl -s $API/
@@ -31,6 +32,7 @@ curl -s $API/
 ```json
 {
  "name": "call-to-spec API",
+ "version": "0.1.0",
  "docs": "POST /v1/run, /v1/check, /v1/render, /v1/github/inbox, /v1/github/pr, /v1/github/archive; GET /v1/schema",
  "byok": true,
  "security": "none guaranteed"
@@ -43,7 +45,7 @@ Returns the JSON Schema of the record (`schema/requirements.schema.json`).
 
 ## `POST /v1/run`
 
-Extract, check (one retry), merge and render. Takes about 1-2 minutes per call; set your client timeout accordingly. Billed to the key you send.
+Extract, check (one retry), merge and render. Takes about 1-2 minutes per call, up to about 4 with a retry; with 6 calls, allow up to roughly 25 minutes. Set your client timeout accordingly. Billed to the key you send. May need the Workers Paid plan (CPU time; see [self-hosting.md](self-hosting.md#limits-to-know)).
 
 Request:
 
@@ -54,7 +56,7 @@ Request:
 }
 ```
 
-`model` is optional (default `claude-opus-5-5`).
+`model` is optional (default `claude-opus-5-5`, the engine's `DEFAULT_MODEL`).
 
 ```sh
 jq -n --rawfile c1 samples/staged-call-01.txt '{calls: [$c1]}' |
@@ -104,7 +106,7 @@ A record with an invented quote:
 
 ## `POST /v1/render`
 
-Render `SPEC.md` and `OPEN-QUESTIONS.md` from a record. No key.
+Render `SPEC.md` and `OPEN-QUESTIONS.md` from a record. No key. The record is validated against the schema first; if it does not match, the response is `400` with `{"error": "record does not match the schema", "failures": ["schema: ..."]}`.
 
 ```sh
 jq -n --slurpfile r samples/runs/larkspur-1/requirements.json '{record: $r[0]}' |

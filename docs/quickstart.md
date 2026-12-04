@@ -96,7 +96,7 @@ One file per call, plain text, one utterance per line:
 [00:00:26] Dana Ruiz: Our online orders land in Shopify, but inventory lives in NetSuite.
 ```
 
-Lines starting with `#` are fine for notes (the web app hides them). Timestamps can be `m:ss`, `mm:ss` or `hh:mm:ss`, but must match what the model will cite, so keep them as your meeting tool exports them.
+Lines starting with `#` are notes: the web app hides them and the checks never accept a quote from them. Timestamps can be `m:ss`, `mm:ss` or `hh:mm:ss`, but must match what the model will cite, so keep them as your meeting tool exports them.
 
 ## 5. Web app
 

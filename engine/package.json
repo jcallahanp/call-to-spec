@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "description": "Turn discovery-call transcripts into a checked requirements spec. Bring your own Anthropic key.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWNER/REPO.git",
+    "directory": "engine"
+  },
+  "homepage": "https://github.com/OWNER/REPO#readme",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -10,7 +16,9 @@
     "call-to-spec": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"

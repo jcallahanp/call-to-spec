@@ -36,9 +36,9 @@ The evidence for a statement. This is what the checks verify.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `quote` | string | Exact words copied from the transcript: one sentence or less, at least 4 words. Never paraphrased. |
-| `speaker` | string | Who said it. |
-| `timestamp` | string | The timestamp of that line as written in the transcript, e.g. `00:04:12`. |
+| `quote` | string | Words copied from one transcript line, never paraphrased. The check: after normalizing (lower case, punctuation removed) it must be at least 8 characters long and appear on the cited speaker's line at the cited timestamp. The prompt asks the model for one sentence or less and at least 4 words. |
+| `speaker` | string | Who said it, as written on the transcript line (compared ignoring case and punctuation). |
+| `timestamp` | string | The timestamp of that line exactly as written in the transcript, e.g. `00:04:12`. |
 | `call_number` | integer | Which call the quote is from (1 = first call). |
 
 ## Requirement

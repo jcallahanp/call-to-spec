@@ -51,7 +51,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 ## API on Cloudflare Workers
 
-Requirements: a Cloudflare account (the free plan is enough to start).
+Requirements: a Cloudflare account. The Workers Free plan is enough for `/v1/check`, `/v1/render`, `/v1/schema` and the GitHub endpoints. `/v1/run` streams a long model response (tens of thousands of tokens) and then parses and checks it, which can exceed the Free plan's CPU limit per request; plan on the Workers Paid plan for `/v1/run`. `/v1/run` has not been tested on the Free plan.
 
 ```sh
 npm ci
@@ -80,8 +80,8 @@ No secrets or bindings are configured: callers send keys per request (`x-anthrop
 
 ### Limits to know
 
-- `/v1/run` waits for the model, 1-2 minutes per call. Workers do not limit wall-clock time while waiting on a fetch, but your client must keep the connection open that long.
-- Workers limit CPU time per request (low on the free plan). Parsing and checking a record is light, but a large multi-call merge may need the paid plan. If you see "exceeded CPU" errors, that is the cause.
+- `/v1/run` waits for the model: typically 1-2 minutes per call, up to about 4 minutes per call when a check fails and the call is retried. Worst case for the maximum of 6 calls is roughly 20-25 minutes. Workers do not limit wall-clock time while waiting on a fetch, but your client must keep the connection open that long (or run fewer calls per request).
+- Workers limit CPU time per request. Streaming and parsing the model's response in `/v1/run` is the expensive part; if you see "exceeded CPU" errors, move to the Paid plan or raise `limits.cpu_ms` in `wrangler.toml` (Paid plan only).
 - Request bodies are limited to 6 calls of under 200,000 characters each.
 
 ### Protecting your deployment

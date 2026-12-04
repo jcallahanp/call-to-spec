@@ -1,6 +1,6 @@
-# Boomi pack (coming soon)
+# Boomi pack
 
-**Status: not included yet.** This page describes the planned design so you know what to expect. The exported components and a setup guide will be added in a later release.
+**Roadmap: not built yet.** This page describes the planned design so you know what to expect. The exported components and a setup guide will be added in a later release.
 
 ## What it is
 
