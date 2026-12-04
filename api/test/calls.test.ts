@@ -148,7 +148,7 @@ test("full flow: recording webhook -> orchestrator -> ingest -> notify -> signed
 
   const link = new URL(s.review_url);
   assert.equal((await call(env, link.pathname)).status, 403, "no signature");
-  assert.equal((await call(env, link.pathname + link.search.replace(/sig=./, "sig=x"))).status, 403, "bad signature");
+  assert.equal((await call(env, link.pathname + link.search.replace(/sig=(.)/, (_m, c: string) => `sig=${c === "x" ? "y" : "x"}`))).status, 403, "bad signature");
   const page = await call(env, link.pathname + link.search);
   const html = await page.text();
   assert.equal(page.status, 200);

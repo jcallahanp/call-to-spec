@@ -146,7 +146,7 @@ Full walkthrough: [docs/quickstart.md](docs/quickstart.md).
 
 ## Limitations
 
-- Transcripts only. No audio transcription yet; bring a transcript from your meeting tool.
+- The engine, CLI and web app take transcripts. Audio is only handled by the optional call-recording routes of the API (Twilio + Deepgram, [docs/calls.md](docs/calls.md)); recordings from other tools need a transcript first.
 - Lines need timestamps (`[00:01:22] Name: text`). Quote and timestamp checks depend on them.
 - The checks prove that a quote exists, not that the requirement drawn from it is correct. A person still reviews the spec.
 - The ten required topics fit integration projects. Other domains need a schema and prompt change.
