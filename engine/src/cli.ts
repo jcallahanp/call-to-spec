@@ -4,11 +4,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { check } from "./checks.js";
 import { DEFAULT_MODEL } from "./extract.js";
+import { VERSION } from "./generated.js";
+import { parseEnv } from "node:util";
 import { run } from "./pipeline.js";
 import { questionsMd, specMd } from "./render.js";
 import type { RecordV2 } from "./types.js";
 
-const USAGE = `call-to-spec 0.1.0
+const USAGE = `call-to-spec ${VERSION}
 
 Usage:
   call-to-spec run <call1.txt> [call2.txt ...] [--out <dir>] [--model <id>]
@@ -56,10 +58,18 @@ function writeDocs(dir: string, record: RecordV2) {
   writeFileSync(join(dir, "OPEN-QUESTIONS.md"), questionsMd(record));
 }
 
+/** Reads only ANTHROPIC_API_KEY and CTS_MODEL from ./.env, and only if they are not already set. */
+function loadDotEnv() {
+  let text: string;
+  try { text = readFileSync(".env", "utf8"); } catch { return; }
+  const vars = parseEnv(text);
+  for (const k of ["ANTHROPIC_API_KEY", "CTS_MODEL"]) if (!process.env[k] && vars[k]) process.env[k] = vars[k];
+}
+
 async function cmdRun(argv: string[]) {
   const { files, out: outArg, model: modelArg } = parse(argv);
   if (!files.length) usage("give at least one transcript file");
-  try { process.loadEnvFile(); } catch { /* no .env file: fine */ }
+  loadDotEnv();
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) usage("set ANTHROPIC_API_KEY to your own Anthropic API key (or put it in a .env file)");
   const model = modelArg || process.env.CTS_MODEL || DEFAULT_MODEL;
@@ -100,7 +110,7 @@ const [cmd, ...rest] = process.argv.slice(2);
 try {
   let code: number;
   if (!cmd || cmd === "-h" || cmd === "--help" || cmd === "help") { console.log(USAGE); code = 0; }
-  else if (cmd === "--version" || cmd === "-v") { console.log("0.1.0"); code = 0; }
+  else if (cmd === "--version" || cmd === "-v") { console.log(VERSION); code = 0; }
   else if (cmd === "run") code = await cmdRun(rest);
   else if (cmd === "check") code = cmdCheck(rest);
   else if (cmd === "render") code = cmdRender(rest);

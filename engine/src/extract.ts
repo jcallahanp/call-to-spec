@@ -39,8 +39,12 @@ export async function extract(transcript: string, o: ExtractOptions): Promise<Re
     messages: [{ role: "user", content: userMessage(transcript, o.feedback, o.previous, o.callNumber ?? 1) }],
   } as any);
   const msg = await stream.finalMessage();
-  if (msg.stop_reason === "refusal") throw new Error("model refused the request");
+  if (msg.stop_reason === "refusal") {
+    const category = (msg as any).stop_details?.category;
+    throw new Error(`model refused the request${category ? ` (category: ${category})` : ""}`);
+  }
   if (msg.stop_reason === "max_tokens") throw new Error("output truncated (max_tokens)");
   const text = msg.content.find((b: any) => b.type === "text") as any;
-  return JSON.parse(text.text);
+  if (!text || typeof text.text !== "string") throw new Error(`model returned no text block (stop_reason: ${msg.stop_reason})`);
+  try { return JSON.parse(text.text); } catch { throw new Error("model returned text that is not valid JSON"); }
 }

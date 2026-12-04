@@ -4,7 +4,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,8 +23,9 @@ before(async () => { fake = await startFakeAnthropic(); });
 after(() => fake.close());
 const tsxLoader = import.meta.resolve("tsx");
 
-function runCli(args: string[], env: Record<string, string | undefined> = {}) {
+function runCli(args: string[], env: Record<string, string | undefined> = {}, dotenv?: string) {
   const cwd = mkdtempSync(join(tmpdir(), "cts-cli-"));
+  if (dotenv !== undefined) writeFileSync(join(cwd, ".env"), dotenv);
   const fullEnv: Record<string, string> = { ...process.env, ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_API_KEY: "test-key", CTS_MODEL: "" } as any;
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete fullEnv[k]; else fullEnv[k] = v;
   return new Promise<{ code: number; stdout: string; stderr: string; cwd: string }>((resolve) => {
@@ -100,4 +101,27 @@ test("render: offline, writes SPEC.md identical to the shipped sample", async ()
 test("unknown command is a usage error", async () => {
   const r = await runCli(["frobnicate"]);
   assert.equal(r.code, 64);
+});
+
+test("run: .env supplies ANTHROPIC_API_KEY and CTS_MODEL only", async () => {
+  fake.replies = [good]; fake.requests = [];
+  const r = await runCli(["run", call1, "--out", "o"], { ANTHROPIC_API_KEY: undefined, CTS_MODEL: undefined },
+    "ANTHROPIC_API_KEY=key-from-dotenv\nCTS_MODEL=model-from-dotenv\nANTHROPIC_BASE_URL=http://127.0.0.1:9\n");
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(fake.requests.length, 1, "request went to the fake, so ANTHROPIC_BASE_URL in .env was ignored");
+  assert.equal(fake.requests[0].key, "key-from-dotenv");
+  assert.equal(fake.requests[0].body.model, "model-from-dotenv");
+});
+
+test("run: a refusal is reported with its category and exit code 1", async () => {
+  fake.replies = [{ __stop: "refusal", __category: "cyber" }]; fake.requests = [];
+  const r = await runCli(["run", call1, "--out", "o"]);
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /refused the request \(category: cyber\)/);
+});
+
+test("--version prints the package version", async () => {
+  const pkg = JSON.parse(readFileSync(join(root, "engine/package.json"), "utf8"));
+  const r = await runCli(["--version"]);
+  assert.equal(r.stdout.trim(), pkg.version);
 });
