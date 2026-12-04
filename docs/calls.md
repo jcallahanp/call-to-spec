@@ -88,6 +88,7 @@ Twilio: set your number's Voice webhook to `POST https://<worker>/twilio/voice`.
 | `POST /v1/calls/dial` | Bearer | `{to}` | `{call_sid, status}` |
 | `POST /v1/calls/ingest` | Bearer | `{call_sid, recording_sid}` | `{review_id, customer, call_number, calls_merged, passed, failures, requirements, open_questions, review_url}` |
 | `POST /v1/calls/notify` | Bearer | `{review_id}` | `{sent: "email" \| "ntfy" \| "none"}` |
+| `POST /v1/calls/alert` | Bearer | `{message}` | `{sent}` (for an orchestrator's error path; no call content) |
 | `POST /v1/contacts` | Bearer | `{phone, name, slug?}` | `{slug, name}` |
 | `POST /twilio/voice`, `/twilio/bridge`, `/twilio/recording` | Twilio signature | Twilio form | TwiML / 204 |
 | `GET`, `POST /review/:id` | signed link | – | HTML page / approve |

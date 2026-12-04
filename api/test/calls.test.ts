@@ -149,6 +149,14 @@ test("full flow: recording webhook -> orchestrator -> ingest -> notify -> signed
   assert.match(await (await call(env, link.pathname + link.search)).text(), /Approved 20/);
 });
 
+test("alert sends a short message to the push channel", async () => {
+  const env = envWith({ NTFY_URL: "https://ntfy.example/topic" });
+  assert.equal((await owner(env, "/v1/calls/alert", {})).status, 400);
+  seen.length = 0;
+  assert.deepEqual(await (await owner(env, "/v1/calls/alert", { message: "ingest failed: Deepgram 401" })).json(), { sent: "ntfy" });
+  assert.equal(seen[0].body, "ingest failed: Deepgram 401");
+});
+
 test("ingest refuses a call it never saw and a malformed SID", async () => {
   const env = envWith();
   assert.equal((await owner(env, "/v1/calls/ingest", { call_sid: "../x" })).status, 400);

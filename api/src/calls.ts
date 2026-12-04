@@ -290,6 +290,21 @@ export async function notify(req: Request, env: Env, b: any): Promise<unknown> {
   return { sent: "none" };
 }
 
+/** POST /v1/calls/alert {message}: tell the owner a step failed (orchestrator catch paths). Keep call content out of it. */
+export async function alert(env: Env, b: any): Promise<unknown> {
+  const msg = typeof b?.message === "string" ? b.message.slice(0, 500) : "";
+  if (!msg.trim()) throw new CallsError(400, "message required");
+  if (env.MAILER && env.NOTIFY_EMAIL_TO && env.NOTIFY_EMAIL_FROM) {
+    await env.MAILER.send({ to: env.NOTIFY_EMAIL_TO, from: env.NOTIFY_EMAIL_FROM, subject: "call-to-spec: a step failed", text: msg });
+    return { sent: "email" };
+  }
+  if (env.NTFY_URL) {
+    const r = await fetch(env.NTFY_URL, { method: "POST", body: msg, headers: { title: "call-to-spec: a step failed", priority: "high" } });
+    return { sent: r.ok ? "ntfy" : "failed" };
+  }
+  return { sent: "none" };
+}
+
 // ---------- review page ----------
 const h = (s: unknown) => String(s ?? "").replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!);
 
