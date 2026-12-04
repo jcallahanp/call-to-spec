@@ -3,84 +3,95 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>call-to-spec · discovery call → checked spec</title>
-<link rel="stylesheet" href="styles.css">
+<title>Call-to-Spec · Discovery Call to Checked Spec</title>
+<meta name="description" content="A discovery call becomes a checked requirements spec. Try it on a sample call, no key needed.">
+<link rel="preload" href="/fonts/InterVariable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header class="top">
-  <div class="wrap">
-    <h1>call-to-spec</h1>
-    <p class="tag">Discovery call in, checked requirements spec out. <strong>The transcript is evidence. The spec is the contract.</strong></p>
-    <p class="tag"><a href="about.html">How it was built →</a></p>
-  </div>
-</header>
+<a class="skip" href="#main">Skip to Content</a>
+<header class="top"><div class="page top__row">
+  <a class="brand" href="/">Call-to-Spec</a>
+  <nav class="top__links" aria-label="Site">
+    <a href="https://github.com/jcallahanp/call-to-spec">GitHub</a>
+    <a href="https://preview.jcallahan-portfolio.pages.dev/#/p/call-to-spec">Portfolio</a>
+  </nav>
+</div></header>
 
-<main class="wrap">
-  <section class="card controls">
-    <div class="mode">
-      <button class="seg on" data-mode="sample">Run a sample</button>
-      <button class="seg" data-mode="own">Use your own call</button>
-    </div>
+<main id="main" class="page">
+  <section class="intro">
+    <p class="eyebrow">Live Demo · No Key Needed</p>
+    <h1 class="h1">Call-to-Spec</h1>
+    <p class="lede">A discovery call becomes a checked requirements spec. The transcript is evidence; the spec is the contract.</p>
+  </section>
 
-    <div id="sample-pane">
-      <label for="sample">Staged call (fictional companies)</label>
-      <div class="row">
-        <select id="sample"></select>
-        <button id="load-sample" class="primary">Show result</button>
+  <section class="controls" aria-label="Choose a call">
+    <div class="controls__bar">
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button class="tab mode" role="tab" id="mode-sample" aria-selected="true" aria-controls="sample-pane" data-mode="sample">Sample Calls</button>
+        <button class="tab mode" role="tab" id="mode-own" aria-selected="false" aria-controls="own-pane" data-mode="own" tabindex="-1">Your Own Call</button>
       </div>
-      <p class="hint">Precomputed runs. No key needed.</p>
+      <div id="sample-pane" class="pane pane--inline" role="tabpanel" aria-labelledby="mode-sample">
+        <label for="sample" class="sr-only">Sample Call</label>
+        <select id="sample"></select>
+      </div>
     </div>
 
-    <div id="own-pane" hidden>
-      <p class="hint">Paste one transcript per call, oldest first. Lines need timestamps like <code>[00:01:22] Name: text</code>. Later calls are merged into one spec.</p>
+    <div id="own-pane" class="pane card" role="tabpanel" aria-labelledby="mode-own" hidden>
+      <p class="hint">Paste one transcript per call, oldest first. Lines need timestamps like <code>[00:01:22] Name: text</code>. Later calls merge into one spec.</p>
       <div id="calls"></div>
-      <button id="add-call" class="ghost">+ Add a follow-up call</button>
-      <label for="key">Your Anthropic API key</label>
-      <input id="key" type="password" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="Paste your Anthropic API key">
-      <p class="hint">Sent only from your browser straight to Anthropic. Not stored, not sent anywhere else. Billed to your account: roughly $0.10-$0.50 per call (estimate).</p>
-      <label for="model">Model</label>
-      <input id="model" type="text" autocomplete="off" spellcheck="false">
-      <button id="run" class="primary">Build the spec</button>
+      <button id="add-call" class="btn">Add a Follow-Up Call</button>
+      <div class="own-grid">
+        <div>
+          <label for="key">Your Anthropic API Key</label>
+          <input id="key" type="password" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="Paste your Anthropic API key">
+        </div>
+        <div>
+          <label for="model">Model</label>
+          <input id="model" type="text" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <p class="hint">Your key stays in your browser and goes only to Anthropic.</p>
+      <button id="run" class="btn btn--primary">Build the Spec</button>
     </div>
     <pre id="progress" hidden></pre>
   </section>
 
-  <section id="result" hidden>
-    <div class="stats" id="stats"></div>
-    <div class="split">
-      <div class="card spec">
-        <nav class="tabs">
-          <button class="tab on" data-tab="reqs">Requirements</button>
-          <button class="tab" data-tab="questions">Open questions</button>
-          <button class="tab" data-tab="conflicts">Conflicts</button>
-          <button class="tab" data-tab="checks">Checks</button>
-          <button class="tab" data-tab="export">Export</button>
-        </nav>
-        <div id="tab-body"></div>
+  <section id="result" class="result-wrap" aria-labelledby="result-h" hidden>
+    <h2 id="result-h" class="sr-only">Result</h2>
+    <div class="summary" id="stats"></div>
+    <div class="tabs tabs--spec" role="tablist" aria-label="Spec">
+      <button class="tab spec-tab" role="tab" id="t-reqs" aria-selected="true" aria-controls="tab-body" data-tab="reqs">Requirements</button>
+      <button class="tab spec-tab" role="tab" id="t-questions" aria-selected="false" aria-controls="tab-body" data-tab="questions" tabindex="-1">Open Questions</button>
+      <button class="tab spec-tab" role="tab" id="t-conflicts" aria-selected="false" aria-controls="tab-body" data-tab="conflicts" tabindex="-1">Conflicts</button>
+      <button class="tab spec-tab" role="tab" id="t-checks" aria-selected="false" aria-controls="tab-body" data-tab="checks" tabindex="-1">Checks</button>
+      <button class="tab spec-tab" role="tab" id="t-export" aria-selected="false" aria-controls="tab-body" data-tab="export" tabindex="-1">Export</button>
+    </div>
+    <div class="result">
+      <div class="card panel spec">
+        <div id="tab-body" class="scroll" role="tabpanel" aria-labelledby="t-reqs" tabindex="0"></div>
       </div>
-      <div class="card evidence">
-        <h2>Evidence <span class="hint">tap a requirement to see its quote</span></h2>
-        <div id="transcripts"></div>
+      <div class="card panel evidence">
+        <div id="transcripts" class="scroll" tabindex="0" aria-label="Transcript"></div>
       </div>
     </div>
+    <p class="legend">Select a requirement to see its quote in the transcript.</p>
   </section>
 
-  <section class="card why">
-    <h2>Why not just give Claude the transcript?</h2>
-    <ol>
-      <li><b>Proof.</b> Every requirement cites a quote, a speaker and a timestamp; code rejects the record if that speaker did not say those words (case and punctuation ignored) on that line.</li>
-      <li><b>Gaps.</b> Ten required topics are tracked; each one the call did not cover must produce a follow-up question. A transcript can't show what nobody asked.</li>
-      <li><b>Contradictions.</b> "Two thousand orders a day... actually three thousand" becomes a listed conflict, not a silently picked number.</li>
-      <li><b>A stable contract across calls.</b> Later calls update the same spec: IDs stay, answered questions go away.</li>
-      <li><b>Machine-readable.</b> The JSON validates against a published schema.</li>
-    </ol>
+  <section class="why" aria-labelledby="why-h">
+    <h2 id="why-h" class="h2">Built to Be Checked</h2>
+    <div class="tiles tiles--3">
+      <div class="tile"><h3>Every Line Cited</h3><p>Each requirement points to the exact line behind it.</p></div>
+      <div class="tile"><h3>Gaps Become Questions</h3><p>Topics the call missed turn into follow-up questions.</p></div>
+      <div class="tile"><h3>Conflicts Listed</h3><p>Contradictions are flagged, never silently picked.</p></div>
+    </div>
   </section>
 </main>
 
-<footer class="wrap foot">
-  Open source, bring your own key, no security guarantees. Samples are fictional, staged calls.
-  <a href="about.html">How it was built</a> · <a href="https://github.com/jcallahanp/call-to-spec">Source on GitHub</a>
-</footer>
-<script type="module" src="app.js"></script>
+<footer class="foot"><div class="page foot__row">
+  <span>MIT · <a href="https://github.com/jcallahanp/call-to-spec">GitHub</a></span>
+</div></footer>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

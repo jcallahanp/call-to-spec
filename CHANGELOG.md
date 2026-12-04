@@ -15,7 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Boomi pack ([docs/boomi.md](docs/boomi.md), [boomi/](boomi/)): the two live processes (CTS Call Ingest, CTS Build Kickoff) as generic component XML, a standard-library import script with `--dry-run` and `--deploy`, offline tests in CI, and a step-by-step install guide.
 
+### Changed
+
+- Web demo restyled to match the author's portfolio: self-hosted Inter and JetBrains Mono (SIL OFL 1.1, licences in `web/public/fonts/`), the merged sample loads on open with the first requirement and its quote highlighted.
+
 ### Removed
+
+- The `/about` page; `/about` now redirects to the portfolio case study.
 
 - `/v1/github/inbox` and `/v1/github/archive`: GitHub holds code and instructions, never call transcripts. `/v1/github/pr` stays.
 

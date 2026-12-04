@@ -10,7 +10,7 @@ cpSync("public", "dist", { recursive: true });
 const samples = [
   { id: "larkspur-1", title: "Larkspur Home Goods · call 1", calls: ["staged-call-01.txt"], run: "samples/runs/larkspur-1" },
   { id: "larkspur-1-2", title: "Larkspur Home Goods · calls 1+2 merged", calls: ["staged-call-01.txt", "staged-call-02.txt"], run: "samples/runs/larkspur-1-2" },
-  { id: "bramble-1", title: "Bramble Health Clinics · call 1 (held out)", calls: ["staged-call-03.txt"], run: "samples/runs/bramble-1" },
+  { id: "bramble-1", title: "Bramble Health Clinics · call 1", calls: ["staged-call-03.txt"], run: "samples/runs/bramble-1" },
 ];
 const index = [];
 for (const s of samples) {

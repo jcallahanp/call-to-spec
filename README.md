@@ -6,7 +6,7 @@
 
 Turn a discovery-call transcript into a requirements spec where every requirement is checked, by code, against the words the customer actually said.
 
-**Live demo:** [call-to-spec.pages.dev](https://call-to-spec.pages.dev) ("Run a sample" needs no key) · [How it was built](https://call-to-spec.pages.dev/about)
+**Live demo:** [call-to-spec.pages.dev](https://call-to-spec.pages.dev) ("Run a sample" needs no key)
 
 ## What it does
 
