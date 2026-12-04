@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How call-to-spec was built</title>
+<meta name="description" content="How call-to-spec turns a recorded discovery call into a requirements spec that code checks against the transcript, and how it was built with AI coding agents.">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .about { max-width: 760px }
+  .about h2 { font-size: 18px; margin: 4px 0 10px }
+  .about h3 { font-size: 15px; margin: 16px 0 6px }
+  .about p, .about li { font-size: 15px }
+  .about ul { padding-left: 20px; margin: 6px 0 }
+  .about li { margin-bottom: 6px }
+  .lede { font-size: 16px !important }
+  .byline { color: var(--mute); font-size: 13px; margin: 6px 0 0 }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0 }
+  .btn { display: inline-block; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 600; background: var(--card) }
+  .btn.primary { background: var(--acc); border-color: var(--acc); color: var(--on-acc) }
+  .status { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 99px; padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap }
+  .st-live { color: var(--ok) } .st-next { color: var(--should) }
+  .check { font-size: 13px; color: var(--mute); margin-top: 2px }
+  .excerpt { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.5 ui-monospace,Menlo,Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 }
+  figure { margin: 8px 0 0 }
+  figcaption { color: var(--mute); font-size: 13px; margin-top: 6px }
+  .diagram { width: 100%; max-width: 520px; height: auto; display: block; margin: 0 auto }
+  .diagram .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5 }
+  .diagram .boomi { fill: var(--acc-soft); stroke: var(--acc) }
+  .diagram .worker { stroke: var(--mute) }
+  .diagram .next { stroke-dasharray: 5 4; stroke: var(--should) }
+  .diagram .t { fill: var(--ink); font: 600 14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif }
+  .diagram .s { fill: var(--mute); font: 12px system-ui,-apple-system,Segoe UI,Roboto,sans-serif }
+  .diagram .lbl { fill: var(--mute); font: 600 10.5px system-ui,-apple-system,Segoe UI,Roboto,sans-serif; letter-spacing: .04em }
+  .diagram .arr { stroke: var(--mute); stroke-width: 1.5; fill: none }
+  .diagram .ah { fill: var(--mute) }
+  .diagram .grp { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 3 3 }
+  .shot { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; display: block }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+  @media (max-width: 600px) { .two { grid-template-columns: 1fr } }
+  .two h3 { margin-top: 0 }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap about">
+    <h1>How I built call-to-spec</h1>
+    <p class="tag">A recorded discovery call in, a requirements spec out, with the quote behind every requirement checked by code against the transcript.</p>
+    <p class="byline">John Callahan · <a href="https://github.com/jcallahanp">github.com/jcallahanp</a> · December 2026</p>
+    <div class="links">
+      <a class="btn primary" href="./">Try the demo (no key needed)</a>
+      <a class="btn" href="https://github.com/jcallahanp/call-to-spec">Source code (MIT)</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap about">
+
+<section class="card">
+  <h2>The problem</h2>
+  <p class="lede">Integration projects start with discovery calls. Someone takes notes, someone writes a spec, and weeks later the team argues about what the customer actually asked for. Numbers drift, gaps nobody asked about turn into surprises, and a contradiction in the call ("two thousand orders a day… actually three thousand") quietly becomes one of the two numbers.</p>
+  <p>Giving the transcript to a language model gives you a fluent summary, but a summary can invent a detail and you cannot tell which one. My rule for this project: <strong>the transcript is evidence, the spec is the contract.</strong> The model writes the spec. Plain code then checks it: every requirement must cite a quote, and the cited speaker must have said those words on that line of the transcript. Topics the call never covered must turn into follow-up questions. If the checks fail, the model gets one retry with the list of failures; after that a person reviews it. Nothing is silently accepted.</p>
+  <p class="check">Check it: <a href="https://github.com/jcallahanp/call-to-spec/blob/main/docs/checks.md">docs/checks.md</a> and <a href="https://github.com/jcallahanp/call-to-spec/blob/main/engine/src/checks.ts">engine/src/checks.ts</a>; in the demo, tap a requirement to see its quote highlighted in the transcript.</p>
+</section>
+
+<section class="card">
+  <h2>The live system I run</h2>
+  <p>The open-source repo is the engine. On top of it I run a private pipeline in my own accounts: I place a phone call, and when I hang up the spec builds itself.</p>
+  <figure>
+    <svg class="diagram" viewBox="0 0 360 742" role="img" aria-labelledby="dg-t dg-d">
+      <title id="dg-t">Architecture of the live system</title>
+      <desc id="dg-d">A phone call is recorded by Twilio on two channels. A Cloudflare Worker receives the recording event and hands it to a Boomi process. Boomi asks the Worker to ingest the call: Deepgram transcribes each channel, Claude extracts the spec, code checks every quote and retries once. The result is stored privately behind a signed review page with an Approve button. Boomi logs whether the checks passed and fails the run on errors. Approved spec to build kick-off is the next step, not live yet.</desc>
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+
+      <rect class="box" x="10" y="8" width="340" height="62" rx="9"/>
+      <text class="t" x="24" y="31">1 · Phone call (Twilio)</text>
+      <text class="s" x="24" y="49">Recording notice first. Two channels:</text>
+      <text class="s" x="24" y="63">me on one, the customer on the other.</text>
+      <line class="arr" x1="180" y1="70" x2="180" y2="94" marker-end="url(#ah)"/>
+
+      <rect class="box worker" x="10" y="96" width="340" height="48" rx="9"/>
+      <text class="t" x="24" y="117">2 · Cloudflare Worker</text>
+      <text class="s" x="24" y="135">Checks Twilio's signature, forwards the event.</text>
+      <line class="arr" x1="180" y1="144" x2="180" y2="168" marker-end="url(#ah)"/>
+
+      <rect class="box boomi" x="10" y="170" width="340" height="90" rx="9"/>
+      <text class="lbl" x="24" y="189">BOOMI PROCESS (ORCHESTRATION)</text>
+      <text class="t" x="24" y="208">3 · Listener receives the call event</text>
+      <text class="s" x="24" y="226">Calls the Worker's ingest step. On any error:</text>
+      <text class="s" x="24" y="240">retry once, then fail the run so it shows</text>
+      <text class="s" x="24" y="254">in Boomi's process log (the audit trail).</text>
+      <line class="arr" x1="180" y1="260" x2="180" y2="286" marker-end="url(#ah)"/>
+
+      <rect class="grp" x="4" y="282" width="352" height="292" rx="12"/>
+      <text class="lbl" x="18" y="300">WORKER INGEST (ONE REQUEST)</text>
+      <rect class="box" x="18" y="308" width="324" height="58" rx="9"/>
+      <text class="t" x="32" y="329">4 · Transcript with speaker labels</text>
+      <text class="s" x="32" y="347">Deepgram, per channel: labels come from the</text>
+      <text class="s" x="32" y="360">channel, not a guess. Then the audio is deleted.</text>
+      <line class="arr" x1="180" y1="366" x2="180" y2="386" marker-end="url(#ah)"/>
+      <rect class="box" x="18" y="388" width="324" height="48" rx="9"/>
+      <text class="t" x="32" y="409">5 · Claude extracts the spec</text>
+      <text class="s" x="32" y="427">JSON that must match a published schema.</text>
+      <line class="arr" x1="180" y1="436" x2="180" y2="456" marker-end="url(#ah)"/>
+      <rect class="box" x="18" y="458" width="324" height="58" rx="9"/>
+      <text class="t" x="32" y="479">6 · Code checks every quote</text>
+      <text class="s" x="32" y="497">Fail: one retry with the failures, then</text>
+      <text class="s" x="32" y="510">the run is marked "needs review".</text>
+      <path class="arr" d="M342 487 H352 V408 H346" marker-end="url(#ah)"/>
+      <line class="arr" x1="180" y1="516" x2="180" y2="536" marker-end="url(#ah)"/>
+      <rect class="box" x="18" y="538" width="324" height="30" rx="9"/>
+      <text class="s" x="32" y="558">Stored privately (no public URL)</text>
+
+      <line class="arr" x1="180" y1="574" x2="180" y2="598" marker-end="url(#ah)"/>
+      <rect class="box" x="10" y="600" width="340" height="58" rx="9"/>
+      <text class="t" x="24" y="621">7 · Private review</text>
+      <text class="s" x="24" y="639">Signed, expiring links only. Spec, questions,</text>
+      <text class="s" x="24" y="652">highlighted quotes. I press Approve.</text>
+      <line class="arr" x1="180" y1="658" x2="180" y2="682" marker-end="url(#ah)"/>
+      <rect class="box next" x="10" y="684" width="340" height="50" rx="9"/>
+      <text class="t" x="24" y="705">8 · Approved spec starts the build</text>
+      <text class="s" x="24" y="723">Next step: not live yet.</text>
+    </svg>
+    <figcaption>Boomi gets call IDs and a short result (customer, passed or not, check failures) and logs only counts; the API keys stay in the Worker. GitHub never receives call data: no recordings, transcripts or quotes.</figcaption>
+  </figure>
+
+  <h3>What is live and what is not</h3>
+  <ul>
+    <li><span class="status st-live">live</span> Steps 1-7 run in my accounts: a Twilio number, the Worker on Cloudflare, a Boomi process on Boomi's cloud, Deepgram, and Claude through my API key.</li>
+    <li><span class="status st-live">tested</span> End to end with one staged call: two temporary Twilio numbers played a scripted, fictional conversation (text-to-speech). The Boomi run completed in 47 seconds, the spec passed every check, and the review page opens only with a signed link (one that carries a code and expires after 14 days). No real customer call has gone through it yet.</li>
+    <li><span class="status st-next">next</span> Step 8: Approve today only records the approval. Turning it into a build kick-off (instructions only, no call data) is the next piece of work.</li>
+  </ul>
+  <p class="check">Check it: the Worker code for steps 2 and 4-7 is public in <a href="https://github.com/jcallahanp/call-to-spec/tree/main/api">api/</a>, documented in <a href="https://github.com/jcallahanp/call-to-spec/blob/main/docs/calls.md">docs/calls.md</a>. The Boomi process and my account settings are private. The public <a href="https://github.com/jcallahanp/call-to-spec/blob/main/docs/boomi.md">Boomi page</a> is a design note for other users and says the pack is not built yet: my running process has not been exported and documented for reuse.</p>
+</section>
+
+<section class="card">
+  <h2>What anyone can try</h2>
+  <div class="two">
+    <div>
+      <h3>The demo on this site</h3>
+      <p>"Run a sample" shows precomputed results built from three fictional, staged calls: a single call, a merge of two calls with the same customer, and a call from a different company that was held out while the prompt was written. No key, no cost. "Use your own call" runs in your browser with your own Anthropic key, which goes straight to Anthropic and nowhere else.</p>
+      <a class="btn primary" href="./?sample=larkspur-1-2">Open the merged sample</a>
+    </div>
+    <div>
+      <h3>The code</h3>
+      <p>MIT licensed, bring your own key. One TypeScript engine runs in a CLI, the browser and a Cloudflare Worker. The original Python version is kept as a reference, and tests require both to give byte-identical check results and rendered specs on 13 test cases, including ones built to fail.</p>
+      <a class="btn" href="https://github.com/jcallahanp/call-to-spec">github.com/jcallahanp/call-to-spec</a>
+    </div>
+  </div>
+  <figure>
+    <img class="shot" src="img/web-app.png" alt="The demo: requirements on the left, each with its source quote; the transcript on the right with the quote highlighted" width="1600" height="798" loading="lazy">
+    <figcaption>The demo with a sample loaded: requirements on the left, the transcript as evidence on the right.</figcaption>
+  </figure>
+</section>
+
+<section class="card">
+  <h2>How I built it with AI agents</h2>
+  <p>AI coding agents (Claude Code) wrote most of the code, tests and docs. My part was the product decisions, the rules the agents work under, and making sure their work is checked by something other than their own word. The same idea as the product: the model writes, something else checks.</p>
+
+  <h3>Small chunks with done checks</h3>
+  <p>Work is cut into small chunks. Each chunk has a goal file: what to build, the rules, and "done checks", tests written as commands or facts anyone can observe. A fresh agent (a new AI session with no memory of earlier work) does the chunk and writes its progress to a file after every step, so work survives a restart. This page was one chunk; its done checks were:</p>
+  <div class="excerpt">1. https://call-to-spec.pages.dev loads on a phone; a sample runs with no key; the /about (or showcase) page loads; no console errors.
+2. grep of the deployed HTML/JS finds no secrets, account ids, phone numbers, or private URLs.
+3. README has the live demo link; CI green.
+4. Reviewer's must-fix items are fixed.</div>
+  <p class="check">Check 4 refers to the review described below.</p>
+
+  <h3>Nobody grades their own work</h3>
+  <ul>
+    <li><b>Independent verification.</b> A coordinator agent (the session that hands out chunks) re-runs every done check itself before a chunk counts as done.</li>
+    <li><b>Stranger review.</b> A second fresh agent, which did not write the work, reads anything user-facing cold, like a new user would. Example: the review of the public repo found that quotes were only checked to appear somewhere in the transcript, not on the cited speaker's line. The fix is commit <a href="https://github.com/jcallahanp/call-to-spec/commit/1d7cc2c">1d7cc2c</a>. This page was reviewed the same way, by an agent told to read it as a skeptical hiring manager.</li>
+    <li><b>CI on every push.</b> Type checks, tests and builds on Node 22 and 24, plus the Python tests on Python 3.13. <a href="https://github.com/jcallahanp/call-to-spec/actions/workflows/ci.yml">See the runs.</a></li>
+  </ul>
+
+  <h3>Trust live checks, not notes</h3>
+  <ul>
+    <li><b>Health checks.</b> A script with 14 live checks runs at the start of every agent session and daily, with an alert to my phone on failure. Among them: the Worker answers, accepts a known-good record and rejects a broken one, the API keys are valid, the Boomi runtime is online and no run failed in 24 hours, public CI is green, a scan of both repos finds no API-key patterns and no recording or transcript files, and the review pages refuse unsigned access.</li>
+    <li><b>Assumptions register.</b> Every fact a plan depends on is a row with how and when it was verified and when to re-verify it. Agents may only rely on rows that are verified and still fresh. Example row: "Boomi runtime online", verified through Boomi's API, re-verified daily by the health checks.</li>
+    <li><b>Decision log.</b> Design decisions are appended with the reason and who made them. Example: keep no call audio; delete the recording once it is transcribed, so there is less customer data to protect.</li>
+  </ul>
+  <p class="check">The goal files, health check script, assumptions register and decision log live in my private working repo, because they name my accounts. The excerpts above are copied from them.</p>
+
+  <h3>Guardrails</h3>
+  <ul>
+    <li><b>No customer data in GitHub.</b> Repos hold code and instructions only. An early design used a GitHub repo as the inbox for call transcripts; I stopped it, and that code was removed (see the <a href="https://github.com/jcallahanp/call-to-spec/blob/main/CHANGELOG.md">changelog</a>).</li>
+    <li><b>Bring your own key (BYOK).</b> The public code never holds a shared key. The demo's sample runs are precomputed, so visitors cost nothing.</li>
+    <li><b>Money and big decisions go to me.</b> Agents do everything else themselves, but stop at payments, identity checks and product decisions.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Honest limits</h2>
+  <ul>
+    <li><b>Alpha.</b> Version 0.1.0; the record format may still change.</li>
+    <li><b>Staged, fictional calls only.</b> The samples and the one end-to-end test are scripted, fictional calls. Real calls are longer and messier, and I have not measured accuracy on them.</li>
+    <li><b>The checks prove a quote exists, not that the requirement drawn from it is right.</b> A person still reviews every spec; the quotes make that review fast.</li>
+    <li><b>No security guarantees.</b> Basics are done (keys not stored or logged by the code, signed review links, no audio kept), but nothing has been audited. See <a href="https://github.com/jcallahanp/call-to-spec/blob/main/SECURITY.md">SECURITY.md</a>.</li>
+    <li><b>English and integration projects.</b> The ten required topics fit integration work; other domains need a schema and prompt change.</li>
+    <li><b>Recording consent is the caller's job.</b> The call plays a recording notice, but laws differ by place.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Links</h2>
+  <ul>
+    <li>Demo: <a href="./">call-to-spec.pages.dev</a></li>
+    <li>Source: <a href="https://github.com/jcallahanp/call-to-spec">github.com/jcallahanp/call-to-spec</a></li>
+    <li>How the checks work: <a href="https://github.com/jcallahanp/call-to-spec/blob/main/docs/checks.md">docs/checks.md</a></li>
+    <li>Call recording design: <a href="https://github.com/jcallahanp/call-to-spec/blob/main/docs/calls.md">docs/calls.md</a></li>
+  </ul>
+</section>
+
+</main>
+<footer class="wrap foot about">
+  Open source, bring your own key, no security guarantees. Samples are fictional, staged calls.
+</footer>
+</body>
+</html>
