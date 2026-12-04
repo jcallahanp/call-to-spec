@@ -141,7 +141,7 @@ python3 -m venv .venv
 Real run with the Python version (same prompt, schema and checks):
 
 ```sh
-.venv/bin/python -m pipeline.run ../samples/staged-call-01.txt --backend api --out ../out/py-call-01
+.venv/bin/python -m pipeline.run ../samples/staged-call-01.txt --out ../out/py-call-01
 ```
 
-`--backend api` uses `ANTHROPIC_API_KEY`. `--backend cli` uses a local, signed-in `claude` (Claude Code) command instead of a key.
+The default backend (`--backend api`) uses `ANTHROPIC_API_KEY`; `--model <id>` or `CTS_MODEL` picks the model. `--backend cli` uses a local Claude Code install instead of an API key, and only when you pass it explicitly.

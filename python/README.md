@@ -9,15 +9,15 @@ python3 -m venv .venv
 .venv/bin/pytest -q
 ```
 
-Run (needs `ANTHROPIC_API_KEY`; model from `CTS_MODEL`, default `claude-opus-5-5`):
+Run (needs `ANTHROPIC_API_KEY`; model from `--model`, else `CTS_MODEL`, else `claude-opus-5-5`):
 
 ```sh
-.venv/bin/python -m pipeline.run ../samples/staged-call-01.txt --backend api --out ../out/py-call-01
+.venv/bin/python -m pipeline.run ../samples/staged-call-01.txt --out ../out/py-call-01
 ```
 
 | File | What |
 |---|---|
-| `pipeline/extract.py` | Model call. `--backend api` uses the Anthropic SDK; `--backend cli` uses a local signed-in `claude` command (Claude Code). |
+| `pipeline/extract.py` | Model call. Default `--backend api`: the Anthropic SDK with your key. `--backend cli` (explicit only): uses a local Claude Code install. |
 | `pipeline/checks.py` | Deterministic checks (mirrored by `engine/src/checks.ts`). |
 | `pipeline/render.py` | SPEC.md / OPEN-QUESTIONS.md (mirrored by `engine/src/render.ts`). |
 | `pipeline/run.py` | Extract, check, retry once, merge, write files. |

@@ -35,3 +35,10 @@ def test_parity_file_is_current():
                       "failures": fails, "spec": spec_md(rec) if ok else None,
                       "questions": questions_md(rec) if ok else None})
     assert frozen == fresh, "regenerate: python python/tests/parity_dump.py > engine/test/py-parity.json"
+
+
+def test_default_model_matches_engine():
+    import re
+    from pipeline.extract import DEFAULT_MODEL
+    ts = (ROOT / "engine/src/extract.ts").read_text()
+    assert re.search(r'export const DEFAULT_MODEL = "([^"]+)"', ts).group(1) == DEFAULT_MODEL
