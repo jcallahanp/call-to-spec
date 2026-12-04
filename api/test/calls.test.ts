@@ -53,8 +53,8 @@ before(async () => {
     if (url.startsWith(fake.url)) return realFetch(input, init);
     seen.push({ url, method, auth: new Headers(init.headers).get("authorization"), body: typeof init.body === "string" ? init.body : undefined });
     if (url.endsWith("/Calls.json")) return Response.json({ sid: CALL, status: "queued" }, { status: 201 });
-    if (url.includes(`/Recordings/${REC}.wav`)) return new Response(new Uint8Array([82, 73, 70, 70, 1, 2, 3]));
-    if (url.includes(`/Recordings/${REC}.json`) && method === "DELETE") return new Response(null, { status: 204 });
+    if (/\/Recordings\/RE[0-9a-f]{32}\.wav/.test(url)) return new Response(new Uint8Array([82, 73, 70, 70, 1, 2, 3]));
+    if (/\/Recordings\/RE[0-9a-f]{32}\.json/.test(url) && method === "DELETE") return new Response(null, { status: 204 });
     if (url.startsWith("https://api.deepgram.com/v1/listen")) return Response.json({ results: { utterances } });
     if (url.startsWith("https://boomi.example/")) return new Response("ok");
     if (url.startsWith("https://ntfy.example/")) return new Response("ok");
@@ -147,6 +147,17 @@ test("full flow: recording webhook -> orchestrator -> ingest -> notify -> signed
   const ap = await call(env, link.pathname + link.search, { method: "POST" });
   assert.equal(ap.status, 303);
   assert.match(await (await call(env, link.pathname + link.search)).text(), /Approved 20/);
+
+  // A second call from the same customer merges onto the passed record with ONE model call.
+  const CALL2 = "CA" + "4".repeat(32), REC2 = "RE" + "5".repeat(32);
+  await twilio(env, "/twilio/voice", { CallSid: CALL2, From: CUSTOMER, AccountSid: SID });
+  const before = fake.requests.length;
+  const s2: any = await (await owner(env, "/v1/calls/ingest", { recording_sid: REC2, call_sid: CALL2 })).json();
+  assert.equal(s2.passed, true, JSON.stringify(s2.failures));
+  assert.deepEqual([s2.customer, s2.call_number, s2.calls_merged], ["larkspur", 2, [1, 2]]);
+  assert.equal(fake.requests.length - before, 1);
+  // Inbound: the customer is channel 0, the owner channel 1.
+  assert.match(mem.data.get(`transcripts/${CALL2}.txt`), /\[00:00:05\] Dana Ruiz: Thanks for making time/);
 });
 
 test("alert sends a short message to the push channel", async () => {

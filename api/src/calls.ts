@@ -6,7 +6,7 @@
 //   -> POST /v1/calls/ingest: download recording, store privately, transcribe per channel, run the pipeline
 //      over all calls of that customer, store record + SPEC + questions, return a summary
 //   -> POST /v1/calls/notify: email the owner a signed review link and the open-questions draft.
-import { questionsMd, run, specMd, type RecordV2 } from "call-to-spec";
+import { check, extract, questionsMd, run, specMd, type RecordV2 } from "call-to-spec";
 import { json as getJson, kvStore, putJson, r2Store, type KVLike, type R2Like, type Store } from "./store.js";
 
 export interface Mailer { send(msg: { to: string; from: string; subject: string; text: string }): Promise<unknown> }
@@ -237,7 +237,14 @@ export async function ingest(req: Request, env: Env, b: any): Promise<IngestSumm
   const texts: string[] = [];
   for (const c of chosen) { const t = await s.text(`transcripts/${c.call_sid}.txt`); if (t) texts.push(t); }
 
-  const res = await run(texts, { apiKey: env.ANTHROPIC_API_KEY!, model: env.MODEL });
+  // Incremental merge: when the last review covered exactly the earlier calls and passed, extract only the new call
+  // against it (one model call instead of one per call). Otherwise run the whole pipeline.
+  const o = { apiKey: env.ANTHROPIC_API_KEY!, model: env.MODEL };
+  const latest = await getJson<{ review_id: string }>(s, `customers/${who.slug}/latest.json`);
+  const prev = latest ? await getJson<any>(s, `reviews/${latest.review_id}.json`) : null;
+  const earlier = chosen.slice(0, -1).map((c) => c.call_sid);
+  const res = prev?.passed && prev.record && chosen.at(-1)!.call_sid === callSid && JSON.stringify(prev.call_sids) === JSON.stringify(earlier)
+    ? await mergeOnto(texts, prev.record as RecordV2, o) : await run(texts, o);
   const ok = !!res.record && !res.failures.some((f) => f.startsWith("schema:"));
   const id = crypto.randomUUID();
   const review = { id, customer: who.slug, customer_name: who.name, call_sids: chosen.map((c) => c.call_sid), created_at: new Date().toISOString(),
@@ -250,6 +257,22 @@ export async function ingest(req: Request, env: Env, b: any): Promise<IngestSumm
     calls_merged: chosen.map((_, i) => i + 1), passed: res.passed, failures: res.failures,
     requirements: rec?.requirements?.length ?? 0, open_questions: rec?.open_questions?.length ?? 0,
     review_url: env.REVIEW_SECRET ? await reviewLink(req, env, id) : null };
+}
+
+/** Merge the last call onto a record that already passed for the earlier calls: extract -> check -> one retry. */
+async function mergeOnto(texts: string[], previous: RecordV2, o: { apiKey: string; model?: string }) {
+  const ts = Object.fromEntries(texts.map((t, i) => [i + 1, t])) as Record<number, string>;
+  const n = texts.length; let feedback: string | undefined; let record: RecordV2 | null = null; let failures: string[] = [];
+  const log: { call: number; attempt: number; seconds: number; failures: string[] }[] = [];
+  for (const attempt of [1, 2]) {
+    const t0 = Date.now();
+    record = await extract(texts[n - 1], { ...o, feedback, previous, callNumber: n });
+    failures = check(record, ts);
+    log.push({ call: n, attempt, seconds: Math.round((Date.now() - t0) / 100) / 10, failures });
+    if (!failures.length) break;
+    feedback = failures.map((f) => `- ${f}`).join("\n");
+  }
+  return { record, passed: !failures.length, failures, log };
 }
 
 // ---------- review links ----------
