@@ -293,8 +293,12 @@ export async function checkReviewLink(env: Env, url: URL, id: string): Promise<v
 /** ntfy push. Anonymous publishing is rate-limited per source IP, which Workers share: send NTFY_TOKEN (a free ntfy account). */
 async function push(env: Env, body: string, headers: Record<string, string>): Promise<{ sent: string; status?: number; detail?: string }> {
   const h = { ...headers, ...(env.NTFY_TOKEN ? { authorization: `Bearer ${env.NTFY_TOKEN}` } : {}) };
+  // ntfy.sh limits shared Worker egress IPs even with a token; a retry often leaves from another IP.
   let r = await fetch(env.NTFY_URL!, { method: "POST", body, headers: h });
-  if (!r.ok && r.status >= 500) r = await fetch(env.NTFY_URL!, { method: "POST", body, headers: h });
+  for (let i = 0; i < 4 && !r.ok && (r.status === 429 || r.status >= 500); i++) {
+    await new Promise((ok) => setTimeout(ok, 500 * (i + 1)));
+    r = await fetch(env.NTFY_URL!, { method: "POST", body, headers: h });
+  }
   return r.ok ? { sent: "ntfy" } : { sent: "failed", status: r.status, detail: (await r.text()).slice(0, 200) };
 }
 /** POST /v1/calls/notify {review_id}: email (MAILER binding) with link + questions; else ntfy with the link only. */
