@@ -31,23 +31,23 @@ How it works:
 From [`samples/staged-call-01.txt`](samples/staged-call-01.txt) (a fictional, staged call). Full result: [`samples/runs/larkspur-1/SPEC.md`](samples/runs/larkspur-1/SPEC.md).
 
 ```markdown
-### R-SLA-1 · Must · non-functional · agreed
+### R-SYS-1 · Must · functional · agreed
 
-When an inventory quantity changes in NetSuite, the system shall reflect the change in Shopify within five minutes.
+When an inventory level changes in NetSuite, the system shall update the corresponding inventory level in Shopify.
 
 Acceptance criteria:
-- [ ] Given an inventory change saved in NetSuite at time T, then the Shopify quantity matches by T + 5 minutes.
+- [ ] Given an item's inventory quantity is changed in NetSuite, when the sync runs, then the same item in Shopify shows the new quantity.
+- [ ] Given the integration is live, then the nightly CSV export is no longer needed to update Shopify inventory.
 
 Source: call 1, Dana Ruiz at 00:00:57: "Inventory changes in NetSuite should show up in Shopify within five minutes."
 
 ## Conflicts to resolve
 
-- Sam first gave normal daily order volume as about two thousand, then corrected it to about three
-  thousand after the wholesale channel was added. (00:01:26 Sam Okafor; 00:01:40 Sam Okafor)
+- Normal-day order volume was first given as about two thousand orders per day, then corrected to about three thousand since the wholesale channel was added. The corrected figure (three thousand) is used in R-VOL-1. (00:01:26 Sam Okafor; 00:01:40 Sam Okafor)
 
 ## Open questions
 
-- **Q-7** [budget] What budget has the CFO allocated for this project? _Why: No budget was discussed._
+- **Q-2** [budget] What is the budget for this project, and what does the CFO need in order to approve the spend? _Why: No budget was discussed, and the CFO must approve the spend._
 ```
 
 ## Why not just give the transcript to an LLM?
@@ -120,6 +120,8 @@ npm run cli -- render samples/runs/larkspur-1/requirements.json --out out/render
 ```sh
 npm run web
 ```
+
+![The web app showing a precomputed sample: requirements on the left, the transcript as evidence on the right](docs/img/web-app.png)
 
 Open http://127.0.0.1:4173. "Run a sample" shows precomputed results with no key. "Use your own call" runs in your browser with your key. To publish it, upload `web/dist/` (built by `npm run build -w call-to-spec-web`) to any static host: [docs/self-hosting.md](docs/self-hosting.md).
 

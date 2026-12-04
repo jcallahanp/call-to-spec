@@ -25,7 +25,7 @@
       1
     ]
   },
-  "summary": "Bramble's front-desk staff retype Calendly website bookings into athenahealth, costing about two hours a day per clinic across fourteen clinics. Bramble wants new bookings and cancellations created in athenahealth automatically, within one minute, HIPAA compliant and with no lost appointments. A pilot at two clinics is planned for January, followed by rollout to all fourteen.",
+  "summary": "Bramble Health Clinics' front-desk staff retype Calendly website bookings into athenahealth by hand, which takes about two hours a day per clinic across fourteen clinics. They want new Calendly bookings and cancellations synced to athenahealth automatically within one minute, with no lost appointments and HIPAA compliance. Same-day slots are common, and they plan a two-clinic pilot in January before rolling out to all fourteen clinics.",
   "requirements": [
     {
       "id": "R-SYS-1",
@@ -34,7 +34,7 @@
       "statement": "When a new booking is created in Calendly, the system shall create the corresponding appointment in athenahealth automatically.",
       "priority": "must",
       "acceptance_criteria": [
-        "Given a patient books through the Calendly website scheduler, when the sync runs, then a matching appointment exists in athenahealth with no manual entry by front-desk staff."
+        "Given a patient books through the Calendly website scheduler, when the booking is created, then a matching appointment exists in athenahealth without any manual entry by front-desk staff."
       ],
       "source": {
         "quote": "We want new Calendly bookings created in athenahealth automatically, and cancellations too.",
@@ -51,7 +51,7 @@
       "statement": "When a booking is cancelled in Calendly, the system shall cancel the corresponding appointment in athenahealth automatically.",
       "priority": "must",
       "acceptance_criteria": [
-        "Given a synced booking is cancelled in Calendly, when the sync runs, then the corresponding athenahealth appointment is cancelled with no manual action by staff."
+        "Given an appointment that was synced from Calendly, when the booking is cancelled in Calendly, then the matching athenahealth appointment is cancelled without manual entry."
       ],
       "source": {
         "quote": "We want new Calendly bookings created in athenahealth automatically, and cancellations too.",
@@ -68,7 +68,7 @@
       "statement": "When a booking is created in Calendly, the system shall create the appointment in athenahealth within one minute.",
       "priority": "must",
       "acceptance_criteria": [
-        "Given a Calendly booking created at time T, then the appointment is present in athenahealth no later than T + 60 seconds."
+        "Given athenahealth is available, when a Calendly booking is created, then the appointment appears in athenahealth within 60 seconds of the booking time."
       ],
       "source": {
         "quote": "Realistically within one minute of booking, because same-day slots are common.",
@@ -82,10 +82,10 @@
       "id": "R-VOL-1",
       "type": "non_functional",
       "topic": "volume",
-      "statement": "The system shall process around nine hundred bookings per day across all clinics.",
+      "statement": "The system shall handle around 900 bookings per day across all fourteen clinics while meeting the one-minute sync target.",
       "priority": "must",
       "acceptance_criteria": [
-        "Given a day with 900 bookings across all 14 clinics, then every booking is synced to athenahealth and each meets the one-minute target of R-SLA-1."
+        "Given a load of 900 bookings in one day spread across 14 clinics, when they are processed, then every booking is synced to athenahealth and each meets the 60-second target."
       ],
       "source": {
         "quote": "Volume is around nine hundred bookings a day across all clinics.",
@@ -99,10 +99,10 @@
       "id": "R-SEC-1",
       "type": "non_functional",
       "topic": "auth_security",
-      "statement": "The system shall authenticate to the athenahealth API using OAuth through Bramble's existing developer account.",
+      "statement": "The system shall authenticate to the athenahealth API using OAuth.",
       "priority": "must",
       "acceptance_criteria": [
-        "Given the integration calls the athenahealth API, then every request is authorised with an OAuth token issued under Bramble's athenahealth developer account."
+        "Given the integration calls the athenahealth API, when a request is made, then it is authorized with an OAuth token issued under Bramble's existing athenahealth developer account."
       ],
       "source": {
         "quote": "athenahealth uses OAuth for its API.",
@@ -116,14 +116,14 @@
       "id": "R-CMP-1",
       "type": "non_functional",
       "topic": "compliance",
-      "statement": "The system shall handle patient data in a HIPAA-compliant manner.",
+      "statement": "The system shall handle all patient data in compliance with HIPAA.",
       "priority": "must",
       "acceptance_criteria": [
-        "Given a compliance review before go-live, then Bramble confirms the integration's handling of patient data is HIPAA compliant.",
-        "Given any vendor touches patient data, then a signed BAA with that vendor exists before any patient data is processed."
+        "Given the integration processes patient booking data, when it is reviewed against HIPAA requirements, then the review finds the integration compliant before go-live.",
+        "Given any vendor touches the patient data, when the integration goes live, then a signed BAA is in place with that vendor."
       ],
       "source": {
-        "quote": "This is patient data, so it has to be HIPAA compliant, and we'll need a BAA with any vendor that touches it.",
+        "quote": "This is patient data, so it has to be HIPAA compliant",
         "speaker": "Marcus Lee",
         "timestamp": "00:01:10",
         "call_number": 1
@@ -134,11 +134,10 @@
       "id": "R-ERR-1",
       "type": "functional",
       "topic": "error_handling",
-      "statement": "When athenahealth is unavailable, the system shall hold incoming bookings and replay them once athenahealth is available again, without losing any appointment.",
+      "statement": "When athenahealth is unavailable, the system shall hold incoming bookings and replay them to athenahealth once it is available again.",
       "priority": "must",
       "acceptance_criteria": [
-        "Given athenahealth is down, when Calendly bookings arrive, then they are held and none are dropped.",
-        "Given athenahealth recovers, then all held bookings are replayed and the count of appointments in athenahealth equals the count of bookings received (0 lost)."
+        "Given athenahealth is down, when Calendly bookings arrive, then they are held. When athenahealth is back, then every held booking is created in athenahealth."
       ],
       "source": {
         "quote": "Hold the bookings and replay them when it's back.",
@@ -149,13 +148,31 @@
       "status": "agreed"
     },
     {
+      "id": "R-ERR-2",
+      "type": "non_functional",
+      "topic": "error_handling",
+      "statement": "The system shall not lose any booking received from Calendly.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given N bookings and cancellations are received from Calendly in a test period that includes an athenahealth outage, when the period ends, then all N are present in athenahealth or reported as failed, with 0 lost."
+      ],
+      "source": {
+        "quote": "We can't lose a single appointment.",
+        "speaker": "Ana Torres",
+        "timestamp": "00:01:24",
+        "call_number": 1
+      },
+      "status": "agreed"
+    },
+    {
       "id": "R-RPT-1",
       "type": "functional",
       "topic": "reporting",
-      "statement": "When each week ends, the system shall email Marcus Lee a count of synced and failed bookings per clinic.",
+      "statement": "The system shall email Marcus Lee a weekly report with the count of synced and failed bookings per clinic.",
       "priority": "should",
       "acceptance_criteria": [
-        "Given a week has ended, then Marcus Lee receives an email listing, for each clinic, the number of synced bookings and the number of failed bookings for that week."
+        "Given one week of sync activity, when the weekly report is sent, then Marcus Lee receives an email listing synced and failed booking counts for each clinic.",
+        "The per-clinic counts in the report match the counts recorded in the integration's logs for that week."
       ],
       "source": {
         "quote": "A weekly count of synced and failed bookings per clinic, emailed to me.",
@@ -172,7 +189,7 @@
       "category": "compliance",
       "statement": "A BAA is required with any vendor that touches patient data.",
       "source": {
-        "quote": "we'll need a BAA with any vendor that touches it",
+        "quote": "we'll need a BAA with any vendor that touches it.",
         "speaker": "Marcus Lee",
         "timestamp": "00:01:10",
         "call_number": 1
@@ -180,23 +197,23 @@
     },
     {
       "id": "C-2",
-      "category": "timeline",
-      "statement": "Start with two pilot clinics in January, then roll out to all fourteen clinics.",
+      "category": "technology",
+      "statement": "Bramble already has an athenahealth developer account, and the integration should use it.",
       "source": {
-        "quote": "We'd like to start with two pilot clinics in January, then roll out to all fourteen.",
-        "speaker": "Marcus Lee",
-        "timestamp": "00:01:33",
+        "quote": "We already have a developer account.",
+        "speaker": "Ana Torres",
+        "timestamp": "00:01:02",
         "call_number": 1
       }
     },
     {
       "id": "C-3",
-      "category": "technology",
-      "statement": "Bramble already has an athenahealth developer account, which the integration will use.",
+      "category": "timeline",
+      "statement": "The rollout starts with two pilot clinics in January and then extends to all fourteen clinics.",
       "source": {
-        "quote": "We already have a developer account.",
-        "speaker": "Ana Torres",
-        "timestamp": "00:01:02",
+        "quote": "We'd like to start with two pilot clinics in January, then roll out to all fourteen.",
+        "speaker": "Marcus Lee",
+        "timestamp": "00:01:33",
         "call_number": 1
       }
     }
@@ -204,67 +221,85 @@
   "assumptions": [
     {
       "id": "A-1",
-      "statement": "'January' for the pilot means January 2027, the month following the call.",
-      "risk_if_wrong": "Pilot schedule and build plan would be misaligned with the customer's expectation."
+      "statement": "'January' for the pilot means January 2027, the month after this call (2026-12-10).",
+      "risk_if_wrong": "The project plan and build schedule would target the wrong pilot date."
     },
     {
       "id": "A-2",
-      "statement": "Each Calendly booking can be attributed to a specific clinic, enabling per-clinic routing in athenahealth and per-clinic reporting.",
-      "risk_if_wrong": "Appointments could be created at the wrong clinic and the weekly per-clinic report could not be produced."
+      "statement": "Calendly exposes bookings and cancellations to the integration in a way that can support the one-minute target, for example through webhooks.",
+      "risk_if_wrong": "If only polling or batch export is available, the one-minute latency may not be achievable."
     },
     {
       "id": "A-3",
-      "statement": "The one-minute target is measured from booking creation in Calendly to the appointment existing in athenahealth, under normal operation (not during an athenahealth outage).",
-      "risk_if_wrong": "Acceptance testing could fail or the SLA could be disputed during outages handled by R-ERR-1."
+      "statement": "Each Calendly booking can be mapped to the correct clinic and athenahealth department or provider.",
+      "risk_if_wrong": "Appointments could be created at the wrong clinic, and per-clinic reporting would be inaccurate."
     },
     {
       "id": "A-4",
-      "statement": "The volume of around nine hundred bookings a day is the total for all fourteen clinics; pilot volume will be lower.",
-      "risk_if_wrong": "Capacity planning could be undersized if peak or per-clinic volumes differ significantly."
+      "statement": "The one-minute target is measured from booking creation in Calendly to the appointment existing in athenahealth, and applies only while athenahealth is available.",
+      "risk_if_wrong": "The SLA could be judged as missed during outages, or measured from a different start point."
     }
   ],
   "open_questions": [
     {
       "id": "Q-1",
-      "question": "Which booking fields must be mapped from Calendly to athenahealth, and how should patients be matched to existing athenahealth patient records (or created when new)?",
-      "why_it_matters": "Without a field mapping and patient-matching rule, appointments cannot be created correctly and duplicate patients may result.",
-      "topic": "data"
-    },
-    {
-      "id": "Q-2",
-      "question": "How should reschedules in Calendly be handled, and how do Calendly event types map to athenahealth departments, providers and appointment types per clinic?",
-      "why_it_matters": "Reschedules and clinic/provider routing determine whether the right appointment is updated in the right place.",
-      "topic": "systems"
-    },
-    {
-      "id": "Q-3",
-      "question": "How will the integration authenticate to Calendly (account structure, one account or per clinic), and are there security requirements for credential storage and access?",
-      "why_it_matters": "Only athenahealth OAuth was discussed; Calendly access and secret handling are needed to build the connector securely.",
-      "topic": "auth_security"
-    },
-    {
-      "id": "Q-4",
-      "question": "For non-outage failures (e.g. validation errors, slot conflicts), what should happen and who should be alerted and how quickly? How long may bookings be held during an athenahealth outage?",
-      "why_it_matters": "Only the outage case was specified; other failure modes and alerting are needed to guarantee no appointment is lost.",
-      "topic": "error_handling"
-    },
-    {
-      "id": "Q-5",
-      "question": "What is the budget for the project?",
-      "why_it_matters": "Budget was not discussed and affects scope and solution design.",
+      "question": "What is the budget for this integration?",
+      "why_it_matters": "Budget was not discussed, and it constrains the architecture, hosting and vendor choices.",
       "topic": "budget"
     },
     {
-      "id": "Q-6",
-      "question": "What is the exact pilot start date, which two clinics are in the pilot, and what is the target date for rollout to all fourteen clinics?",
-      "why_it_matters": "Only 'January' was given; dates and pilot sites are needed for planning.",
+      "id": "Q-2",
+      "question": "What are the exact pilot start date, the two pilot clinics, and the target date for full rollout to all fourteen clinics?",
+      "why_it_matters": "Only 'January' was given for the pilot, with no date for full rollout.",
       "topic": "timeline"
     },
     {
-      "id": "Q-7",
-      "question": "What measurable outcomes define success for the pilot and the full rollout (e.g. reduction in manual retyping time, sync success rate)?",
-      "why_it_matters": "No explicit success criteria were stated, so go/no-go for rollout after the pilot cannot be judged.",
+      "id": "Q-3",
+      "question": "How will success be measured, for example a target cut in the roughly two hours a day per clinic of manual entry, or a maximum sync failure rate?",
+      "why_it_matters": "No measurable success criteria were agreed for pilot sign-off.",
       "topic": "success_criteria"
+    },
+    {
+      "id": "Q-4",
+      "question": "Which booking fields must map to athenahealth, and how should patients be matched: existing patient lookup, or creating new patients?",
+      "why_it_matters": "Field mapping and patient matching define the core data transformation and the risk of duplicate patient records.",
+      "topic": "data"
+    },
+    {
+      "id": "Q-5",
+      "question": "Should reschedules in Calendly be synced, and how should they be handled?",
+      "why_it_matters": "Only new bookings and cancellations were mentioned. Reschedules may otherwise go unsynced.",
+      "topic": "data"
+    },
+    {
+      "id": "Q-6",
+      "question": "How do Calendly event types or calendars map to the fourteen clinics and to athenahealth departments or providers?",
+      "why_it_matters": "This mapping is needed to create appointments in the right place and to report per clinic.",
+      "topic": "data"
+    },
+    {
+      "id": "Q-7",
+      "question": "How should the integration authenticate to Calendly, and what are the security requirements for stored patient data and credentials (encryption, access control, audit logging)?",
+      "why_it_matters": "Only athenahealth OAuth was discussed, and HIPAA requires safeguards for PHI the integration handles.",
+      "topic": "auth_security"
+    },
+    {
+      "id": "Q-8",
+      "question": "How should non-outage failures be handled, such as validation errors or a slot that is unavailable in athenahealth, and who should be alerted and how quickly?",
+      "why_it_matters": "Only athenahealth downtime was covered. Other failures need a defined path so no appointment is lost.",
+      "topic": "error_handling"
+    },
+    {
+      "id": "Q-9",
+      "question": "What is the peak booking rate, for example per hour or at morning open, and is growth expected beyond about 900 bookings a day?",
+      "why_it_matters": "Peak load, not the daily average, drives sizing for the one-minute target.",
+      "topic": "volume"
+    },
+    {
+      "id": "Q-10",
+      "question": "Are there HIPAA-related requirements on data retention, audit logs, or where data may be hosted?",
+      "why_it_matters": "These shape the logging and hosting design and the BAA scope.",
+      "topic": "compliance"
     }
   ],
   "conflicts": [],
@@ -275,67 +310,66 @@
         "R-SYS-1",
         "R-SYS-2"
       ],
-      "note": "Calendly (source) and athenahealth (target) named; new bookings and cancellations in scope. Reschedules and routing open in Q-2."
+      "note": "The source system (Calendly) and target system (athenahealth) are named, along with the flows for new bookings and cancellations."
     },
     "data": {
       "status": "partial",
       "requirement_ids": [
-        "R-SYS-1"
+        "R-SYS-1",
+        "R-SYS-2"
       ],
-      "note": "Appointments/patient data mentioned, but no field mapping or patient-matching rules (Q-1)."
+      "note": "Booking and cancellation objects are named, but field mapping, patient matching, reschedules and clinic mapping were not discussed."
     },
     "volume": {
-      "status": "covered",
+      "status": "partial",
       "requirement_ids": [
         "R-VOL-1"
       ],
-      "note": "Around nine hundred bookings a day across all clinics."
+      "note": "About 900 bookings a day was given. Peak rate and growth are unknown."
     },
     "latency_sla": {
       "status": "covered",
       "requirement_ids": [
         "R-SLA-1"
       ],
-      "note": "Within one minute of booking."
+      "note": "The target is within one minute of booking."
     },
     "auth_security": {
       "status": "partial",
       "requirement_ids": [
         "R-SEC-1"
       ],
-      "note": "athenahealth OAuth with existing developer account; Calendly auth and credential handling not discussed (Q-3)."
+      "note": "athenahealth OAuth was confirmed. Calendly authentication and PHI safeguards were not discussed."
     },
     "error_handling": {
       "status": "partial",
       "requirement_ids": [
-        "R-ERR-1"
+        "R-ERR-1",
+        "R-ERR-2"
       ],
-      "note": "Outage hold-and-replay with zero loss; other failure modes and alerting not discussed (Q-4)."
+      "note": "Hold-and-replay during an athenahealth outage and zero loss were stated. Other failure types and alerting are undefined."
     },
     "compliance": {
-      "status": "covered",
+      "status": "partial",
       "requirement_ids": [
         "R-CMP-1"
       ],
-      "note": "HIPAA compliance and BAA with any vendor touching patient data (C-1)."
+      "note": "HIPAA and a BAA are required (C-1). Retention, audit and hosting specifics were not covered."
     },
     "budget": {
       "status": "missing",
       "requirement_ids": [],
-      "note": "Not discussed (Q-5)."
+      "note": "Budget was not discussed."
     },
     "timeline": {
       "status": "partial",
       "requirement_ids": [],
-      "note": "Two pilot clinics in January then all fourteen (C-2); exact dates and pilot sites unknown (Q-6)."
+      "note": "Two pilot clinics in January (C-3). No exact date and no full-rollout date."
     },
     "success_criteria": {
       "status": "partial",
-      "requirement_ids": [
-        "R-ERR-1",
-        "R-SLA-1"
-      ],
-      "note": "Implied by problem (two hours/day/clinic retyping) and 'can't lose a single appointment', but no explicit success metrics (Q-7)."
+      "requirement_ids": [],
+      "note": "The pain point is about two hours a day per clinic of retyping, but no measurable success target was agreed."
     }
   }
 }
