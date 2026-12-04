@@ -211,8 +211,10 @@ export async function ingest(req: Request, env: Env, b: any): Promise<IngestSumm
     if (typeof recSid !== "string" || !SID("RE").test(recSid)) throw new CallsError(400, "recording_sid must be a Twilio Recording SID");
     need(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN, "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN");
     // Download by SID from our own account only (never a caller-supplied URL).
-    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Recordings/${recSid}.wav?RequestedChannels=2`,
-      { headers: { authorization: "Basic " + btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`) } });
+    const media = `https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Recordings/${recSid}.wav`;
+    const auth = { headers: { authorization: "Basic " + btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`) } };
+    let r = await fetch(media + "?RequestedChannels=2", auth);
+    if (!r.ok && r.status !== 404) r = await fetch(media, auth);  // a mono recording has no two-channel download
     if (!r.ok) throw new CallsError(502, `Twilio recording ${r.status}`);
     const audio = await r.arrayBuffer();
     let stored = false;
