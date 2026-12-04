@@ -1,7 +1,11 @@
 import { DEFAULT_MODEL, check, questionsMd, run, specMd, type RecordV2 } from "call-to-spec";
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+// Every value that goes into innerHTML passes through esc(), including numbers and enum values from the record.
+const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+const schemaFailures = (r: unknown) => check(r as RecordV2, {}).filter((f) => f.startsWith("schema:"));
+
+$<HTMLInputElement>("#model").value = DEFAULT_MODEL;
 
 interface View { record: RecordV2; transcripts: string[]; attempts: { call: number; attempt: number; seconds: number; failures: string[] }[]; passed: boolean }
 let view: View | null = null;
@@ -17,14 +21,14 @@ document.querySelectorAll<HTMLButtonElement>(".seg").forEach((b) => b.onclick = 
 // ---------- samples ----------
 (async () => {
   const idx: { id: string; title: string }[] = await (await fetch("samples/index.json")).json();
-  $<HTMLSelectElement>("#sample").innerHTML = idx.map((s) => `<option value="${s.id}">${esc(s.title)}</option>`).join("");
+  $<HTMLSelectElement>("#sample").innerHTML = idx.map((s) => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join("");
   const want = new URLSearchParams(location.search).get("sample");
   if (want) { $<HTMLSelectElement>("#sample").value = want; loadSample(); }
 })();
 $("#load-sample").onclick = loadSample;
 async function loadSample() {
   const id = $<HTMLSelectElement>("#sample").value;
-  const s = await (await fetch(`samples/${id}.json`)).json();
+  const s = await (await fetch(`samples/${encodeURIComponent(id)}.json`)).json();
   show({ record: s.record, transcripts: s.transcripts, attempts: s.checks.attempts, passed: s.checks.passed });
 }
 
@@ -59,12 +63,20 @@ $("#run").onclick = async () => {
 
 // ---------- result ----------
 function show(v: View) {
+  const schema = schemaFailures(v.record);
+  if (schema.length) {
+    // Never render a record that does not match the schema: show why instead.
+    view = null; $("#result").hidden = true;
+    const prog = $("#progress"); prog.hidden = false;
+    prog.textContent += `\nThe record does not match the schema, so it is not shown:\n${schema.map((f) => "- " + f).join("\n")}\n`;
+    return;
+  }
   view = v; $("#result").hidden = false;
   const r = v.record;
   const must = r.requirements.filter((q) => q.priority === "must").length;
-  const stat = (b: string | number, s: string, cls = "") => `<div class="stat ${cls}"><b>${b}</b><span>${s}</span></div>`;
+  const stat = (b: unknown, s: string, cls = "") => `<div class="stat ${cls}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`;
   $("#stats").innerHTML =
-    stat(esc(r.call.customer), `calls ${r.call.calls_merged.join(", ")}`) +
+    stat(r.call.customer, `calls ${r.call.calls_merged.join(", ")}`) +
     stat(r.requirements.length, `requirements (${must} must)`) +
     stat(r.open_questions.length, "open questions") +
     stat(r.conflicts.length, "conflicts") +
@@ -82,14 +94,14 @@ function renderTab() {
   if (tab === "reqs") {
     body.innerHTML = r.requirements.map((q, i) => `
       <div class="req" data-i="${i}">
-        <div class="meta"><span class="id">${esc(q.id)}</span><span class="pill p-${q.priority}">${q.priority}</span>
-          <span>${esc(q.type.replace("_", "-"))}</span><span>${esc(q.status)}</span><span>call ${q.source.call_number} · ${esc(q.source.timestamp)}</span></div>
+        <div class="meta"><span class="id">${esc(q.id)}</span><span class="pill p-${esc(q.priority)}">${esc(q.priority)}</span>
+          <span>${esc(q.type.replace("_", "-"))}</span><span>${esc(q.status)}</span><span>call ${esc(q.source.call_number)} · ${esc(q.source.timestamp)}</span></div>
         <div>${esc(q.statement)}</div>
         <ul>${q.acceptance_criteria.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
         <div class="quote">“${esc(q.source.quote)}” · ${esc(q.source.speaker)}</div>
       </div>`).join("") +
       `<h2 style="margin-top:14px">Constraints</h2>` + r.constraints.map((c) => `<div class="req" data-c="${esc(c.id)}">
-        <div class="meta"><span class="id">${esc(c.id)}</span><span>${esc(c.category)}</span><span>call ${c.source.call_number} · ${esc(c.source.timestamp)}</span></div>
+        <div class="meta"><span class="id">${esc(c.id)}</span><span>${esc(c.category)}</span><span>call ${esc(c.source.call_number)} · ${esc(c.source.timestamp)}</span></div>
         <div>${esc(c.statement)}</div><div class="quote">“${esc(c.source.quote)}”</div></div>`).join("");
     body.querySelectorAll<HTMLElement>(".req").forEach((el) => el.onclick = () => {
       body.querySelectorAll(".req").forEach((x) => x.classList.toggle("sel", x === el));
@@ -101,12 +113,12 @@ function renderTab() {
       r.open_questions.map((q) => `<li><b>${esc(q.question)}</b><br><span class="hint">${esc(q.topic)} · ${esc(q.why_it_matters)}</span></li>`).join("") + "</ol>";
   } else if (tab === "conflicts") {
     body.innerHTML = r.conflicts.length ? `<ol class="list">` + r.conflicts.map((c) => `<li>${esc(c.description)}<br>` +
-      c.sources.map((s) => `<span class="hint">call ${s.call_number} ${esc(s.timestamp)} ${esc(s.speaker)}: “${esc(s.quote)}”</span>`).join("<br>") + "</li>").join("") + "</ol>"
+      c.sources.map((s) => `<span class="hint">call ${esc(s.call_number)} ${esc(s.timestamp)} ${esc(s.speaker)}: “${esc(s.quote)}”</span>`).join("<br>") + "</li>").join("") + "</ol>"
       : `<p class="hint">No contradictions found.</p>`;
   } else if (tab === "checks") {
     body.innerHTML = `<p class="hint">Run by code after every model answer: schema, every quote word-for-word (case and punctuation ignored) on the cited speaker's line at the cited timestamp, IDs, must-haves have acceptance criteria, every gap has a question. One retry with the failures, then human review.</p><ol class="list">` +
-      view.attempts.map((a) => `<li>Call ${a.call}, attempt ${a.attempt} (${a.seconds}s): ` +
-        (a.failures.length ? `<span class="bad">${a.failures.length} failed</span><ul>${a.failures.map((f) => `<li class="hint">${esc(f)}</li>`).join("")}</ul>` : `<span class="ok">all passed</span>`) + "</li>").join("") + "</ol>";
+      view.attempts.map((a) => `<li>Call ${esc(a.call)}, attempt ${esc(a.attempt)} (${esc(a.seconds)}s): ` +
+        (a.failures.length ? `<span class="bad">${esc(a.failures.length)} failed</span><ul>${a.failures.map((f) => `<li class="hint">${esc(f)}</li>`).join("")}</ul>` : `<span class="ok">all passed</span>`) + "</li>").join("") + "</ol>";
   } else {
     body.innerHTML = `<p class="hint">Same record, three formats. SPEC.md is what the build agent works from.</p>
       <div class="row" style="flex-wrap:wrap"><button data-dl="spec">SPEC.md</button><button data-dl="json">requirements.json</button><button data-dl="q">OPEN-QUESTIONS.md</button></div>`;
@@ -124,13 +136,13 @@ function renderTranscripts() {
   $("#transcripts").innerHTML = view.transcripts.map((t, i) => `<div class="call"><h3>Call ${i + 1}</h3>` +
     t.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => {
       const ts = (l.match(/\b\d{1,2}:\d{2}(?::\d{2})?\b/) ?? [""])[0];
-      return `<div class="line" data-call="${i + 1}" data-ts="${ts}">${esc(l)}</div>`;
+      return `<div class="line" data-call="${i + 1}" data-ts="${esc(ts)}">${esc(l)}</div>`;
     }).join("") + "</div>").join("");
 }
 
 function highlight(call: number, ts: string, quote: string) {
   document.querySelectorAll(".line.hit").forEach((l) => { l.classList.remove("hit"); l.innerHTML = esc(l.textContent ?? ""); });
-  const line = document.querySelector<HTMLElement>(`.line[data-call="${call}"][data-ts="${ts}"]`);
+  const line = document.querySelector<HTMLElement>(`.line[data-call="${CSS.escape(String(call))}"][data-ts="${CSS.escape(String(ts))}"]`);
   if (!line) return;
   line.classList.add("hit");
   const text = line.textContent ?? ""; const at = text.toLowerCase().indexOf(quote.toLowerCase().replace(/[.!?]$/, ""));
