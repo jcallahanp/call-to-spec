@@ -31,6 +31,18 @@ node --import tsx -e 'import("./api/src/calls.ts").then(async (c) => console.log
 
 The notify step is optional: the index is enough for most people.
 
+### Starting a call
+
+Two ways, both recorded with the notice, both ending in the normal flow:
+
+- **Call box** on the `/calls` page: type the customer's number and press **Call**. The form posts to the same signed URL (same origin only; the owner secret never appears in the page). Twilio rings your phone (`OWNER_PHONE`); when you answer, it dials the customer. The page shows "Ringing your phone…" or the reason it could not call.
+- **From your phone:** call your Twilio number from `OWNER_PHONE`. You hear "Enter the number to call, then press pound"; key the number and `#`, and it is dialled. Caller ID can be spoofed, so this menu needs the carrier's STIR/SHAKEN "passed" attestation (`StirVerstat` `TN-Validation-Passed-*`); set `OWNER_DIAL_STIR=off` only if your carrier does not attest. Any other caller is forwarded to you as before.
+
+Outbound rules, so the page cannot be used for toll fraud:
+
+- North American numbers only (`+1`), and only the regions in `DIAL_REGIONS` (default `US`; `US,CA` adds Canada). Caribbean `+1` countries, premium `900`/`976`, N11 and other short codes, and invalid area or exchange codes are refused, as are your own numbers.
+- At most `DIAL_MAX_PER_HOUR` calls per hour (default 10).
+
 ## Customers
 
 Calls are grouped by the customer's phone number. Map a number to a customer once:
@@ -75,7 +87,7 @@ Secrets (`npx wrangler secret put NAME`), all optional until you use the feature
 | `RECORDING_WEBHOOK_URL`, `RECORDING_WEBHOOK_AUTH` | Optional orchestrator. The Worker POSTs `{recording_sid, call_sid, duration, channels}` with `Authorization: <RECORDING_WEBHOOK_AUTH>`. |
 | `NTFY_URL`, `NTFY_TOKEN` | Optional push fallback (link only). Anonymous ntfy.sh publishing is rate-limited per IP, and Workers share IPs: use a free ntfy account's access token. |
 
-Plain vars (`[vars]` in your own `wrangler.toml`, or secrets): `PUBLIC_URL` (the Worker's public origin, used to sign Twilio URLs; set it when the Worker sits behind a custom domain), `OWNER_NAME` (your label in transcripts), `RECORDING_NOTICE`, `KEEP_RECORDINGS` (`true` to keep audio; default: transcripts only), `MODEL`, `DEEPGRAM_MODEL`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM`.
+Plain vars (`[vars]` in your own `wrangler.toml`, or secrets): `PUBLIC_URL` (the Worker's public origin, used to sign Twilio URLs; set it when the Worker sits behind a custom domain), `OWNER_NAME` (your label in transcripts), `RECORDING_NOTICE`, `DIAL_REGIONS`, `DIAL_MAX_PER_HOUR`, `OWNER_DIAL_STIR`, `KEEP_RECORDINGS` (`true` to keep audio; default: transcripts only), `MODEL`, `DEEPGRAM_MODEL`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM`.
 
 Bindings in your own config (do not commit account IDs to a public fork):
 
@@ -102,8 +114,9 @@ Twilio: set your number's Voice webhook to `POST https://<worker>/twilio/voice`.
 | `POST /v1/calls/notify` | Bearer | `{review_id}` | `{sent: "email" \| "ntfy" \| "none"}` |
 | `POST /v1/calls/alert` | Bearer | `{message}` | `{sent}` (for an orchestrator's error path; no call content) |
 | `POST /v1/contacts` | Bearer | `{phone, name, slug?}` | `{slug, name}` |
-| `POST /twilio/voice`, `/twilio/bridge`, `/twilio/recording` | Twilio signature | Twilio form | TwiML / 204 |
-| `GET /calls` | signed link (no expiry) | – | HTML index of calls |
+| `POST /twilio/voice`, `/twilio/bridge`, `/twilio/owner-dial`, `/twilio/recording` | Twilio signature | Twilio form | TwiML / 204 |
+| `GET /calls` | signed link (no expiry) | – | HTML index of calls with a Call box |
+| `POST /calls` | same signed link, same origin | form `to` | 303 back to the index (ringing or error) |
 | `GET`, `POST /review/:id` | signed link | – | HTML page / approve |
 
 Routes answer `501` until their settings exist.

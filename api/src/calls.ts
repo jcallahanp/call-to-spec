@@ -14,6 +14,7 @@ export interface Env {
   STORE?: R2Like; STORE_KV?: KVLike;
   TWILIO_ACCOUNT_SID?: string; TWILIO_AUTH_TOKEN?: string; TWILIO_NUMBER?: string;
   OWNER_PHONE?: string; OWNER_NAME?: string; RECORDING_NOTICE?: string; KEEP_RECORDINGS?: string;
+  DIAL_REGIONS?: string; DIAL_MAX_PER_HOUR?: string; OWNER_DIAL_STIR?: string;
   DEEPGRAM_API_KEY?: string; DEEPGRAM_MODEL?: string;
   ANTHROPIC_API_KEY?: string; MODEL?: string;
   REVIEW_SECRET?: string; PUBLIC_URL?: string;
@@ -95,15 +96,49 @@ function dialTwiml(req: Request, env: Env, number: string): Response {
 interface CallMeta { call_sid: string; direction: "outbound" | "inbound"; customer_number: string; owner_channel: 0 | 1; started_at: string; duration?: number }
 
 /** POST /v1/calls/dial {to}: Twilio rings the owner's phone; when answered, /twilio/bridge dials `to`. */
-export async function dial(req: Request, env: Env, b: any): Promise<unknown> {
+export async function dial(req: Request, env: Env, b: any): Promise<{ call_sid: string; status: string }> {
   need(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_NUMBER, "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER");
   need(env.OWNER_PHONE, "OWNER_PHONE");
-  const to = b?.to;
-  if (typeof to !== "string" || !E164.test(to)) throw new CallsError(400, "to must be an E.164 number like +15551234567");
+  const to = dialTarget(env, b?.to);
+  await dialBudget(env);
   const url = publicUrl(req, env, `/twilio/bridge?to=${encodeURIComponent(to)}`);
   const r = await twilioApi(env, "/Calls.json", { To: env.OWNER_PHONE!, From: env.TWILIO_NUMBER!, Url: url, Method: "POST" });
   await putJson(store(env), `calls/${r.sid}.json`, { call_sid: r.sid, direction: "outbound", customer_number: to, owner_channel: 0, started_at: new Date().toISOString() } satisfies CallMeta);
   return { call_sid: r.sid, status: r.status };
+}
+
+// ---------- outbound number rules (anti toll fraud) ----------
+// Only North American Numbering Plan (+1) numbers, and only the regions in DIAL_REGIONS (default "US").
+// Never: premium (900, 976), N11 and other short codes, invalid area/exchange codes, Caribbean +1 countries.
+const CARIBBEAN = new Set("242 246 264 268 284 345 441 473 649 658 664 721 758 767 784 809 829 849 868 869 876".split(" "));
+const CANADA = new Set(("204 226 236 249 250 257 263 273 289 306 343 354 365 367 368 382 387 403 416 418 428 431 437 438 450 460 468 474 " +
+  "506 514 519 548 579 581 584 587 600 604 613 622 639 647 672 683 705 709 742 753 778 780 782 807 819 825 867 873 879 902 905 942").split(" "));
+const PREMIUM = new Set(["900", "976"]);
+
+/** Normalise "(919) 555-0123", "9195550123", "+1 919 555 0123" to +19195550123, or throw 400 with the reason. */
+export function dialTarget(env: Env, raw: unknown): string {
+  if (typeof raw !== "string" || raw.length > 30) throw new CallsError(400, "enter a phone number");
+  const digits = raw.replace(/[\s().-]/g, "");
+  if (!/^\+?\d+$/.test(digits)) throw new CallsError(400, "use digits only, like 919 555 0123");
+  let n = digits.startsWith("+") ? digits : digits.length === 10 ? "+1" + digits : digits.length === 11 && digits[0] === "1" ? "+" + digits : "";
+  if (!n.startsWith("+1") || n.length !== 12) throw new CallsError(400, "only US numbers: 10 digits, or +1 and 10 digits");
+  const area = n.slice(2, 5), exch = n.slice(5, 8);
+  if (!/^[2-9]\d\d$/.test(area) || !/^[2-9]\d\d$/.test(exch) || area[1] === area[2] && area[1] === "1" || exch.slice(1) === "11")
+    throw new CallsError(400, "not a valid US number");
+  if (PREMIUM.has(area)) throw new CallsError(400, "premium numbers cannot be called");
+  const regions = new Set((env.DIAL_REGIONS ?? "US").toUpperCase().split(",").map((x) => x.trim()));
+  const region = CARIBBEAN.has(area) ? "CARIBBEAN" : CANADA.has(area) ? "CA" : "US";
+  if (region === "CARIBBEAN" || !regions.has(region)) throw new CallsError(400, `calls to this region (${region}) are not allowed`);
+  if (n === env.OWNER_PHONE || n === env.TWILIO_NUMBER) throw new CallsError(400, "that is your own number");
+  return n;
+}
+
+/** At most DIAL_MAX_PER_HOUR (default 10) outbound calls per clock hour. */
+async function dialBudget(env: Env): Promise<void> {
+  const s = store(env); const key = `ratelimit/dial-${new Date().toISOString().slice(0, 13)}`;
+  const used = Number((await s.text(key)) ?? "0"), max = Number(env.DIAL_MAX_PER_HOUR ?? "10");
+  if (used >= max) throw new CallsError(429, `limit of ${max} calls per hour reached`);
+  await s.put(key, String(used + 1), { ttlDays: 1 });
 }
 
 async function twilioApi(env: Env, path: string, form?: Record<string, string>, method = form ? "POST" : "GET"): Promise<any> {
@@ -131,9 +166,32 @@ export async function bridge(req: Request, env: Env): Promise<Response> {
 export async function inbound(req: Request, env: Env): Promise<Response> {
   const p = await twilioForm(req, env);
   need(env.OWNER_PHONE && env.TWILIO_NUMBER, "OWNER_PHONE, TWILIO_NUMBER");
+  if (p.From === env.OWNER_PHONE) {
+    if (!ownerVerified(env, p)) return twiml(`<Say>${xml("This number could not be verified. Goodbye.")}</Say><Hangup/>`);
+    return twiml(`<Gather input="dtmf" finishOnKey="#" timeout="10" numDigits="15" action="${xml(publicUrl(req, env, "/twilio/owner-dial"))}" method="POST">` +
+      `<Say>Enter the number to call, then press pound.</Say></Gather><Say>No number entered. Goodbye.</Say><Hangup/>`);
+  }
   if (p.CallSid) await putJson(store(env), `calls/${p.CallSid}.json`, { call_sid: p.CallSid, direction: "inbound",
     customer_number: p.From ?? "", owner_channel: 1, started_at: new Date().toISOString() } satisfies CallMeta);
   return dialTwiml(req, env, env.OWNER_PHONE!);
+}
+
+/** Caller ID can be spoofed: require the carrier's STIR/SHAKEN "passed" attestation unless OWNER_DIAL_STIR=off. */
+function ownerVerified(env: Env, p: Record<string, string>): boolean {
+  return env.OWNER_DIAL_STIR === "off" || /^TN-Validation-Passed/.test(p.StirVerstat ?? "");
+}
+
+/** POST /twilio/owner-dial (Gather action): the owner keyed a number; bridge to it, recorded. */
+export async function ownerDial(req: Request, env: Env): Promise<Response> {
+  const p = await twilioForm(req, env);
+  need(env.OWNER_PHONE && env.TWILIO_NUMBER, "OWNER_PHONE, TWILIO_NUMBER");
+  if (p.From !== env.OWNER_PHONE || !ownerVerified(env, p)) throw new CallsError(403, "owner only");
+  let to: string;
+  try { to = dialTarget(env, p.Digits ?? ""); await dialBudget(env); }
+  catch (e: any) { return twiml(`<Say>${xml(`Sorry, ${e?.message ?? "that number cannot be called"}. Goodbye.`)}</Say><Hangup/>`); }
+  if (p.CallSid) await putJson(store(env), `calls/${p.CallSid}.json`, { call_sid: p.CallSid, direction: "outbound",
+    customer_number: to, owner_channel: 0, started_at: new Date().toISOString() } satisfies CallMeta);
+  return dialTwiml(req, env, to);
 }
 
 /** POST /twilio/recording (Twilio recordingStatusCallback). Forward to the orchestrator, or ingest here. */
@@ -301,7 +359,21 @@ export async function callsLink(req: Request, env: Env): Promise<string> { retur
 /** GET /calls?sig=: every ingested call, newest first, each with a fresh signed review link. */
 export async function callsIndex(req: Request, env: Env): Promise<Response> {
   need(env.REVIEW_SECRET, "REVIEW_SECRET");
-  if (!same(new URL(req.url).searchParams.get("sig") ?? "", await indexSig(env))) throw new CallsError(403, "bad link");
+  const url = new URL(req.url), sig = url.searchParams.get("sig") ?? "";
+  if (!same(sig, await indexSig(env))) throw new CallsError(403, "bad link");
+  let banner = "";
+  if (req.method === "POST") {  // the Call box: same signed URL, same origin only
+    const origin = req.headers.get("origin");
+    if (origin && origin !== new URL(publicUrl(req, env, "/")).origin) throw new CallsError(403, "cross-site request");
+    const to = new URLSearchParams(await req.text()).get("to") ?? "";
+    const back = new URL(publicUrl(req, env, `/calls?sig=${encodeURIComponent(sig)}`));
+    try { back.searchParams.set("ringing", await dial(req, env, { to }).then(() => dialTarget(env, to))); }
+    catch (e: any) { back.searchParams.set("error", String(e?.message ?? "error").slice(0, 120)); }
+    return Response.redirect(back.toString(), 303);  // post/redirect/get: a reload never dials twice
+  }
+  const ringing = url.searchParams.get("ringing"), error = url.searchParams.get("error");
+  if (ringing) banner = `<p class="ok b">Ringing your phone… answer it and the call to ${h(ringing)} starts.</p>`;
+  if (error) banner = `<p class="bad b">Could not call: ${h(error)}</p>`;
   const s = store(env);
   const rows: { at: string; html: string }[] = [];
   for (const key of await s.list("reviews/")) {
@@ -323,10 +395,13 @@ export async function callsIndex(req: Request, env: Env): Promise<Response> {
 @media (prefers-color-scheme:dark){:root{--bg:#141414;--fg:#eee;--mut:#aaa;--line:#333}}
 body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:16px}
 ul{list-style:none;padding:0}li{border-top:1px solid var(--line);padding:10px 0}a{color:inherit;text-decoration:none}
-.m{color:var(--mut);font-size:14px}.ok{color:#2a7a2a}.bad{color:#b3261e}</style></head><body>
-<h1>Calls</h1>${rows.length ? `<ul>${rows.map((r) => r.html).join("")}</ul>` : "<p>No calls yet.</p>"}</body></html>`;
+.m{color:var(--mut);font-size:14px}.ok{color:#2a7a2a}.bad{color:#b3261e}.b{font-weight:600}
+.call{display:flex;gap:8px}.call input{flex:1;min-width:0;font-size:18px;padding:10px}.call button{font-size:18px;padding:10px 18px}</style></head><body>
+<h1>Calls</h1>${banner}${env.TWILIO_NUMBER && env.OWNER_PHONE ? `<form method="post" action="/calls?sig=${h(sig)}" class="call">
+<input name="to" type="tel" inputmode="tel" autocomplete="off" placeholder="Number to call, e.g. 919 555 0123" required maxlength="30">
+<button>Call</button></form><p class="m">Your phone rings first; answer it and the customer is dialled. The call is recorded with a notice.</p>` : ""}${rows.length ? `<ul>${rows.map((r) => r.html).join("")}</ul>` : "<p>No calls yet.</p>"}</body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex",
-    "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });
+    "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" } });
 }
 
 // ---------- notify ----------

@@ -96,7 +96,7 @@ async function route(req: Request, url: URL, env: Env, ctx: Ctx): Promise<Respon
     docs: "POST /v1/run, /v1/check, /v1/render, /v1/github/pr; GET /v1/schema. Optional call recording: POST /v1/calls/dial, /v1/calls/ingest, /v1/calls/notify, /v1/calls/alert, /v1/contacts; Twilio webhooks /twilio/*, GET /calls (signed index), GET /review/:id",
     byok: true, security: "none guaranteed" });
   if (req.method === "GET" && url.pathname === "/v1/schema") return json(SCHEMA);
-  if (req.method === "GET" && url.pathname === "/calls") return calls.callsIndex(req, env);
+  if ((req.method === "GET" || req.method === "POST") && url.pathname === "/calls") return calls.callsIndex(req, env);
   const rid = url.pathname.match(/^\/review\/([0-9a-f-]{36})$/);
   if (rid && (req.method === "GET" || req.method === "POST")) return calls.reviewPage(req, env, rid[1]);
   if (req.method !== "POST") return bad("not found", 404);
@@ -136,6 +136,7 @@ async function route(req: Request, url: URL, env: Env, ctx: Ctx): Promise<Respon
     // Twilio webhooks (X-Twilio-Signature checked)
     case "/twilio/bridge": return calls.bridge(req, env);
     case "/twilio/voice": return calls.inbound(req, env);
+    case "/twilio/owner-dial": return calls.ownerDial(req, env);
     case "/twilio/recording": return calls.recordingReady(req, env, ctx);
   }
   return bad("not found", 404);

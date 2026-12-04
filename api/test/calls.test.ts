@@ -3,7 +3,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../src/worker.ts";
-import { callsLink, formatTranscript, twilioSignature, type Env } from "../src/calls.ts";
+import { callsLink, dialTarget, formatTranscript, twilioSignature, type Env } from "../src/calls.ts";
 import { memoryStore, type KVLike } from "../src/store.ts";
 import { startFakeAnthropic, type FakeAnthropic } from "../../engine/test/fake-anthropic.ts";
 
@@ -12,7 +12,7 @@ const rec = JSON.parse(readFileSync(new URL("fixtures/good-record.json", root), 
 const t1 = readFileSync(new URL("samples/staged-call-01.txt", root), "utf8");
 
 const SID = "AC" + "1".repeat(32), TOKEN = "twilio-test-token", CALL = "CA" + "2".repeat(32), REC = "RE" + "3".repeat(32);
-const OWNER = "+15550000001", CUSTOMER = "+15550000002", NUMBER = "+15550000003";
+const OWNER = "+19195550101", CUSTOMER = "+19195550102", NUMBER = "+19195550103";  // fictional 555-01xx numbers
 const BASE = "https://calls.example";
 
 // Memory store exposed through the KV interface the Worker binds.
@@ -183,4 +183,55 @@ test("ingest refuses a call it never saw and a malformed SID", async () => {
   const env = envWith();
   assert.equal((await owner(env, "/v1/calls/ingest", { call_sid: "../x" })).status, 400);
   assert.equal((await owner(env, "/v1/calls/ingest", { call_sid: "CA" + "9".repeat(32), recording_sid: REC })).status, 404);
+});
+
+test("dialTarget: US numbers only, no premium, short or Caribbean codes; regions from config", () => {
+  const env = envWith();
+  assert.equal(dialTarget(env, "(919) 555-0177"), "+19195550177");
+  assert.equal(dialTarget(env, "1 919 555 0177"), "+19195550177");
+  assert.equal(dialTarget(env, "+1 919.555.0177"), "+19195550177");
+  for (const bad of ["", "411", "911", "+44 20 7946 0000", "900 555 0100", "976 555 0100", "876 555 0100", "809 555 0100",
+    "019 555 0100", "919 055 0100", "919 411 0100", "abc", OWNER, NUMBER, "416 555 0100"])
+    assert.throws(() => dialTarget(env, bad), (e: any) => e.status === 400, bad);
+  assert.equal(dialTarget(envWith({ DIAL_REGIONS: "US,CA" }), "416 555 0100"), "+14165550100");
+});
+
+test("Call box on the signed /calls page rings the owner first; errors and rate limit shown", async () => {
+  const env = envWith({ DIAL_MAX_PER_HOUR: "1" });
+  const idx = new URL(await callsLink(new Request(BASE + "/"), env));
+  const page = await (await call(env, idx.pathname + idx.search)).text();
+  assert.match(page, /<form method="post" action="\/calls\?sig=/);
+  assert.doesNotMatch(page, /review-secret/, "the owner secret is never in the page");
+  const post = async (to: string, origin = BASE, path = idx.pathname + idx.search) => {
+    const r = await call(env, path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin }, body: new URLSearchParams({ to }).toString() });
+    if (r.status !== 303) return r;
+    const loc = new URL(r.headers.get("location")!); return call(env, loc.pathname + loc.search);  // follow the redirect
+  };
+  assert.equal((await post("919 555 0177", BASE, "/calls")).status, 403, "unsigned");
+  assert.equal((await post("919 555 0177", "https://evil.example")).status, 403, "cross-site");
+  assert.match(await (await post("900 555 0100")).text(), /Could not call: premium numbers/);
+  seen.length = 0;
+  assert.match(await (await post("919 555 0177")).text(), /Ringing your phone/);
+  const form = new URLSearchParams(seen.find((x) => x.url.endsWith("/Calls.json"))!.body);
+  assert.equal(form.get("To"), OWNER);
+  assert.equal(form.get("Url"), `${BASE}/twilio/bridge?to=${encodeURIComponent("+19195550177")}`);
+  assert.match(await (await post("919 555 0178")).text(), /limit of 1 calls per hour/);
+});
+
+test("owner calls the Twilio number: keypad menu, then a recorded bridge; others are forwarded", async () => {
+  const env = envWith();
+  const passed = { StirVerstat: "TN-Validation-Passed-A" };
+  const menu = await (await twilio(env, "/twilio/voice", { CallSid: CALL, From: OWNER, AccountSid: SID, ...passed })).text();
+  assert.match(menu, /<Gather input="dtmf" finishOnKey="#"[^>]*action="https:\/\/calls\.example\/twilio\/owner-dial"/);
+  assert.match(menu, /Enter the number to call, then press pound/);
+  const spoof = await (await twilio(env, "/twilio/voice", { CallSid: CALL, From: OWNER, AccountSid: SID })).text();
+  assert.match(spoof, /could not be verified/, "no STIR attestation, no dial-out");
+  const br = await (await twilio(env, "/twilio/owner-dial", { CallSid: CALL, From: OWNER, AccountSid: SID, Digits: "9195550177", ...passed })).text();
+  assert.match(br, /record="record-from-answer-dual"/);
+  assert.match(br, /<Number>\+19195550177<\/Number>/);
+  const meta = JSON.parse((await (env.STORE_KV as any).mem.text(`calls/${CALL}.json`))!);
+  assert.deepEqual([meta.direction, meta.owner_channel, meta.customer_number], ["outbound", 0, "+19195550177"]);
+  assert.match(await (await twilio(env, "/twilio/owner-dial", { CallSid: CALL, From: OWNER, AccountSid: SID, Digits: "9005550100", ...passed })).text(), /Sorry, premium/);
+  assert.equal((await twilio(env, "/twilio/owner-dial", { CallSid: CALL, From: CUSTOMER, AccountSid: SID, Digits: "9195550177" })).status, 403);
+  assert.match(await (await twilio(env, "/twilio/voice", { CallSid: CALL, From: CUSTOMER, AccountSid: SID })).text(), new RegExp(`<Number>\\${OWNER}</Number>`));
 });

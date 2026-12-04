@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Optional automatic call recording in the API ([docs/calls.md](docs/calls.md)): Twilio bridge and inbound calls with a recording notice, two-channel recording, Deepgram per-channel transcripts, merge of all calls of a customer, private R2/KV storage, signed review page with Approve, a signed calls index (`GET /calls`), optional email or push notice.
+- Optional automatic call recording in the API ([docs/calls.md](docs/calls.md)): Twilio bridge and inbound calls with a recording notice, two-channel recording, Deepgram per-channel transcripts, merge of all calls of a customer, private R2/KV storage, signed review page with Approve, a signed calls index (`GET /calls`) with a Call box, dial-out from the owner's phone via a keypad menu (STIR/SHAKEN-checked), US-only outbound rules and an hourly limit, optional email or push notice.
 
 ### Removed
 
