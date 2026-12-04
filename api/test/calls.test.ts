@@ -127,7 +127,7 @@ test("full flow: recording webhook -> orchestrator -> ingest -> notify -> signed
   assert.equal(s.passed, true, JSON.stringify(s.failures));
   assert.equal(s.customer, "larkspur");
   assert.deepEqual(s.calls_merged, [1]);
-  assert.ok(mem.data.has(`recordings/${CALL}.wav`));
+  assert.ok(![...mem.data.keys()].some((k) => k.startsWith("recordings/")), "no audio kept by default");
   assert.match(mem.data.get(`transcripts/${CALL}.txt`), /\[00:00:05\] Alex Rivera: Thanks for making time/);
   assert.ok(seen.some((x) => x.method === "DELETE" && x.url.includes(REC)), "Twilio's copy is deleted");
 

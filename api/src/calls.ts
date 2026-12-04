@@ -3,7 +3,7 @@
 //   Twilio call (bridge from the owner's phone, or inbound to the Twilio number), recorded in two channels
 //   -> Twilio posts "recording completed" to /twilio/recording (signature checked)
 //   -> forwarded to RECORDING_WEBHOOK_URL (an orchestrator, e.g. Boomi) or ingested right away
-//   -> POST /v1/calls/ingest: download recording, store privately, transcribe per channel, run the pipeline
+//   -> POST /v1/calls/ingest: download recording, transcribe per channel, delete the audio (kept only if KEEP_RECORDINGS=true), run the pipeline
 //      over all calls of that customer, store record + SPEC + questions, return a summary
 //   -> POST /v1/calls/notify: email the owner a signed review link and the open-questions draft.
 import { check, extract, questionsMd, run, specMd, type RecordV2 } from "call-to-spec";
@@ -13,7 +13,7 @@ export interface Mailer { send(msg: { to: string; from: string; subject: string;
 export interface Env {
   STORE?: R2Like; STORE_KV?: KVLike;
   TWILIO_ACCOUNT_SID?: string; TWILIO_AUTH_TOKEN?: string; TWILIO_NUMBER?: string;
-  OWNER_PHONE?: string; OWNER_NAME?: string; RECORDING_NOTICE?: string;
+  OWNER_PHONE?: string; OWNER_NAME?: string; RECORDING_NOTICE?: string; KEEP_RECORDINGS?: string;
   DEEPGRAM_API_KEY?: string; DEEPGRAM_MODEL?: string;
   ANTHROPIC_API_KEY?: string; MODEL?: string;
   REVIEW_SECRET?: string; PUBLIC_URL?: string;
@@ -217,18 +217,16 @@ export async function ingest(req: Request, env: Env, b: any): Promise<IngestSumm
     if (!r.ok && r.status !== 404) r = await fetch(media, auth);  // a mono recording has no two-channel download
     if (!r.ok) throw new CallsError(502, `Twilio recording ${r.status}`);
     const audio = await r.arrayBuffer();
-    let stored = false;
-    if (s.kind === "r2" || audio.byteLength < 24_000_000) {  // KV values are capped at 25 MB
-      await s.put(`recordings/${callSid}.wav`, audio, { contentType: "audio/wav", ttlDays: RECORDING_TTL_DAYS });
-      stored = true;
-    }
     const utts = await transcribe(env, audio, "audio/wav");
     transcript = formatTranscript(utts, names, [
       `Call ${meta.direction} on ${meta.started_at.slice(0, 10)}, recorded with notice. Channels: 0 = ${names[0]}, 1 = ${names[1]}.`,
       `Participants: ${names[0]}, ${names[1]}`]);
     await s.put(`transcripts/${callSid}.txt`, transcript, { contentType: "text/plain; charset=utf-8" });
-    // Keep customer audio in one place: remove Twilio's copy once ours is stored.
-    if (stored) await twilioApi(env, `/Recordings/${recSid}.json`, undefined, "DELETE").catch(() => undefined);
+    // Audio is kept only when KEEP_RECORDINGS=true (KV values are capped at 25 MB, about 13 minutes of two-channel audio).
+    if (env.KEEP_RECORDINGS === "true" && (s.kind === "r2" || audio.byteLength < 24_000_000))
+      await s.put(`recordings/${callSid}.wav`, audio, { contentType: "audio/wav", ttlDays: RECORDING_TTL_DAYS });
+    // The transcript is stored: delete Twilio's copy so no audio lingers there.
+    await twilioApi(env, `/Recordings/${recSid}.json`, undefined, "DELETE").catch(() => undefined);
   }
 
   const cc = (await getJson<CustomerCalls>(s, `customers/${who.slug}/calls.json`)) ?? { slug: who.slug, calls: [] };

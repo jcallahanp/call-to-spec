@@ -13,7 +13,7 @@ flowchart LR
 
 1. **Call.** Either you call a customer through the Worker (`POST /v1/calls/dial {to}`: Twilio rings your phone, then the customer), or the customer calls your Twilio number and it is forwarded to your phone. Both hear a recording notice first. The call is recorded in two channels: you on one, the customer on the other, so speaker labels come from the channel, not from guessing.
 2. **Recording ready.** Twilio posts to `/twilio/recording` (signature checked). The Worker forwards the event to `RECORDING_WEBHOOK_URL` if you set one (your orchestrator then drives the next steps), or runs them itself.
-3. **Ingest.** `POST /v1/calls/ingest {call_sid, recording_sid}` downloads the recording by its SID from your Twilio account, stores it in your private bucket, deletes Twilio's copy, transcribes each channel with Deepgram, and stores a transcript in the engine's format (`[hh:mm:ss] Name: text`). It then builds one spec over all of this customer's calls (up to the last 6, oldest first): when the previous spec passed, only the new call is merged onto it (one model call); otherwise the whole pipeline runs. It stores the record, `SPEC.md` and the questions draft. It returns a summary with `passed`, `failures` and a signed review link.
+3. **Ingest.** `POST /v1/calls/ingest {call_sid, recording_sid}` downloads the recording by its SID from your Twilio account, transcribes each channel with Deepgram, stores a transcript in the engine's format (`[hh:mm:ss] Name: text`), then deletes Twilio's copy of the audio. By default no audio is kept anywhere; set `KEEP_RECORDINGS=true` to keep it in your store. It then builds one spec over all of this customer's calls (up to the last 6, oldest first): when the previous spec passed, only the new call is merged onto it (one model call); otherwise the whole pipeline runs. It stores the record, `SPEC.md` and the questions draft. It returns a summary with `passed`, `failures` and a signed review link.
 4. **Notify.** `POST /v1/calls/notify {review_id}` emails you the review link and the open-questions draft (Cloudflare Email `send_email` binding), or, without email, sends only the link to an ntfy topic.
 5. **Review.** `/review/<id>?exp=..&sig=..` shows the spec, the open questions, the draft email and the transcripts with every quote highlighted, and an **Approve** button. Links are HMAC-signed with `REVIEW_SECRET` and expire after 14 days.
 
@@ -36,14 +36,14 @@ Everything lives in storage bound to the Worker and is only read through it:
 
 | Key | What | Kept |
 |---|---|---|
-| `recordings/<CallSid>.wav` | two-channel audio | 90 days (set the lifecycle rule below; on KV a TTL is set) |
+| `recordings/<CallSid>.wav` | two-channel audio, only with `KEEP_RECORDINGS=true` | 90 days (set the lifecycle rule below; on KV a TTL is set) |
 | `transcripts/<CallSid>.txt` | transcript | until you delete it |
 | `calls/<CallSid>.json` | direction, customer number, which channel is you | until you delete it |
 | `contacts/<phone>.json` | number → customer | until you delete it |
 | `customers/<slug>/calls.json`, `latest.json` | the customer's calls, latest review | until you delete it |
 | `reviews/<id>.json` | record, SPEC, questions, check results, approval | until you delete it |
 
-Use an R2 bucket bound as `STORE` (recommended) or a KV namespace bound as `STORE_KV` (KV values are capped at 25 MB, about 13 minutes of two-channel audio; longer recordings are transcribed but not kept). Never turn on public access for the bucket. On R2 add the 90-day rule:
+Use an R2 bucket bound as `STORE` (recommended) or a KV namespace bound as `STORE_KV` (KV values are capped at 25 MB, about 13 minutes of two-channel audio; with `KEEP_RECORDINGS=true`, longer recordings are transcribed but not kept). Never turn on public access for the bucket. If you keep recordings on R2, add the 90-day rule:
 
 ```sh
 npx wrangler r2 bucket lifecycle add <bucket> delete-recordings recordings/ --expire-days 90
@@ -63,7 +63,7 @@ Secrets (`npx wrangler secret put NAME`), all optional until you use the feature
 | `RECORDING_WEBHOOK_URL`, `RECORDING_WEBHOOK_AUTH` | Optional orchestrator. The Worker POSTs `{recording_sid, call_sid, duration, channels}` with `Authorization: <RECORDING_WEBHOOK_AUTH>`. |
 | `NTFY_URL` | Optional push fallback (link only). |
 
-Plain vars (`[vars]` in your own `wrangler.toml`, or secrets): `PUBLIC_URL` (the Worker's public origin, used to sign Twilio URLs; set it when the Worker sits behind a custom domain), `OWNER_NAME` (your label in transcripts), `RECORDING_NOTICE`, `MODEL`, `DEEPGRAM_MODEL`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM`.
+Plain vars (`[vars]` in your own `wrangler.toml`, or secrets): `PUBLIC_URL` (the Worker's public origin, used to sign Twilio URLs; set it when the Worker sits behind a custom domain), `OWNER_NAME` (your label in transcripts), `RECORDING_NOTICE`, `KEEP_RECORDINGS` (`true` to keep audio; default: transcripts only), `MODEL`, `DEEPGRAM_MODEL`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM`.
 
 Bindings in your own config (do not commit account IDs to a public fork):
 
