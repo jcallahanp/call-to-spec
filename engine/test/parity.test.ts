@@ -13,3 +13,9 @@ for (const c of cases) {
   });
 }
 test("cases include failures", () => assert.ok(cases.filter((c: any) => c.failures.length).length >= 7));
+test("parseTranscript drops # lines and joins continuation lines (same as Python)", async () => {
+  const { parseTranscript } = await import("../src/checks.js");
+  const p = parseTranscript("# note\n[00:00:01] A: one two\nthree four\n[00:00:09] B: five");
+  assert.deepEqual(p.lines, [{ ts: "00:00:01", speaker: "A", text: "one two three four" }, { ts: "00:00:09", speaker: "B", text: "five" }]);
+  assert.ok(!p.body.includes("note"));
+});

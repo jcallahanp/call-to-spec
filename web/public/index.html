@@ -67,10 +67,11 @@
   <section class="card why">
     <h2>Why not just give Claude the transcript?</h2>
     <ol>
-      <li><b>Approval gate.</b> The spec holds only what the customer agreed. The build starts after they approve it.</li>
-      <li><b>Gap detection.</b> Required topics with no answer become follow-up questions. A transcript can't show what you forgot to ask.</li>
-      <li><b>Multi-call merge.</b> Later calls update the same spec and flag contradictions.</li>
-      <li><b>Checked, not trusted.</b> Every requirement cites an exact quote; code verifies the quote is in the call.</li>
+      <li><b>Proof.</b> Every requirement cites a quote, a speaker and a timestamp; code rejects the record if that speaker did not say those words (case and punctuation ignored) on that line.</li>
+      <li><b>Gaps.</b> Ten required topics are tracked; each one the call did not cover must produce a follow-up question. A transcript can't show what nobody asked.</li>
+      <li><b>Contradictions.</b> "Two thousand orders a day... actually three thousand" becomes a listed conflict, not a silently picked number.</li>
+      <li><b>A stable contract across calls.</b> Later calls update the same spec: IDs stay, answered questions go away.</li>
+      <li><b>Machine-readable.</b> The JSON validates against a published schema.</li>
     </ol>
   </section>
 </main>

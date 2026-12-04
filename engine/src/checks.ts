@@ -13,7 +13,23 @@ export function norm(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
-const STAMP = /\b\d{1,2}:\d{2}(?::\d{2})?\b/g;
+// A transcript line: "[00:01:22] Speaker Name: text" (brackets optional). Lines starting with "#" are notes.
+const LINE_RE = /^\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+([^:]+?)\s*:\s*(.*)$/;
+
+export interface TranscriptLine { ts: string; speaker: string; text: string }
+
+/** Drops "#" lines; a non-empty line without a timestamp continues the previous utterance. */
+export function parseTranscript(text: string): { body: string; lines: TranscriptLine[] } {
+  const body: string[] = []; const lines: TranscriptLine[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    if (raw.trimStart().startsWith("#")) continue;
+    body.push(raw);
+    const m = LINE_RE.exec(raw);
+    if (m) lines.push({ ts: m[1], speaker: m[2].trim(), text: m[3] });
+    else if (raw.trim() && lines.length) lines[lines.length - 1].text += " " + raw.trim();
+  }
+  return { body: body.join("\n"), lines };
+}
 
 export function check(record: RecordV2, transcripts: Transcripts | string): string[] {
   const ts: Transcripts = typeof transcripts === "string" ? { 1: transcripts } : transcripts;
@@ -21,8 +37,11 @@ export function check(record: RecordV2, transcripts: Transcripts | string): stri
   if (!validate(record)) {
     return (validate.errors ?? []).map((e: any) => `schema: ${e.instancePath.replace(/^\//, "")}: ${e.message}`);
   }
+  const parsed: Record<number, ReturnType<typeof parseTranscript>> = {};
   const norms: Record<number, string> = {}; const stamps: Record<number, Set<string>> = {};
-  for (const [n, t] of Object.entries(ts)) { norms[+n] = norm(t); stamps[+n] = new Set(t.match(STAMP) ?? []); }
+  for (const [n, t] of Object.entries(ts)) {
+    parsed[+n] = parseTranscript(t); norms[+n] = norm(parsed[+n].body); stamps[+n] = new Set(parsed[+n].lines.map((l) => l.ts));
+  }
   for (const n of record.call.calls_merged)
     if (!(n in ts)) fails.push(`call.calls_merged lists call ${n} but no transcript for it was given`);
 
@@ -35,9 +54,17 @@ export function check(record: RecordV2, transcripts: Transcripts | string): stri
     const n = src.call_number;
     if (!(n in ts)) { fails.push(`${rid}: cites call ${n}, which was not given`); continue; }
     const q = norm(src.quote);
+    let quoteOk = false;
     if (q.length < 8) fails.push(`${rid}: quote too short to verify: ${JSON.stringify(src.quote)}`);
     else if (!norms[n].includes(q)) fails.push(`${rid}: quote not found in call ${n} transcript: ${JSON.stringify(src.quote)}`);
-    if (!stamps[n].has(src.timestamp)) fails.push(`${rid}: timestamp ${JSON.stringify(src.timestamp)} not in call ${n} transcript`);
+    else quoteOk = true;
+    const stamp: string = src.timestamp;
+    if (!stamps[n].has(stamp)) { fails.push(`${rid}: timestamp ${JSON.stringify(stamp)} not in call ${n} transcript`); continue; }
+    if (!quoteOk) continue;
+    const bySpeaker = parsed[n].lines.filter((l) => l.ts === stamp && norm(l.speaker) === norm(src.speaker));
+    if (!bySpeaker.length) fails.push(`${rid}: speaker ${JSON.stringify(src.speaker)} has no line at ${stamp} in call ${n}`);
+    else if (!bySpeaker.some((l) => norm(l.text).includes(q)))
+      fails.push(`${rid}: quote is not on the line at ${stamp} in call ${n}: ${JSON.stringify(src.quote)}`);
   }
   for (const [key, rx] of Object.entries(ID_RE)) {
     const ids: string[] = (record as any)[key].map((x: any) => x.id);

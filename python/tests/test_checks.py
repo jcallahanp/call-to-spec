@@ -70,3 +70,29 @@ def test_quote_cited_to_wrong_call_fails():
 
 def test_merged_record_needs_all_transcripts():
     assert any("no transcript" in f or "was not given" in f for f in check(MERGED, {1: T}))
+
+
+def test_wrong_speaker_fails():
+    r = copy.deepcopy(GOOD)
+    r["requirements"][0]["source"]["speaker"] = "Sam Okafor"
+    assert any("has no line at" in f for f in check(r, T))
+
+
+def test_quote_moved_to_another_line_fails():
+    r = copy.deepcopy(GOOD)
+    r["requirements"][0]["source"]["timestamp"] = "00:01:31"  # another Dana Ruiz line
+    assert any("quote is not on the line at 00:01:31" in f for f in check(r, T))
+
+
+def test_header_lines_are_not_evidence():
+    r = copy.deepcopy(GOOD)
+    r["requirements"][0]["source"]["quote"] = "fictional company, written for the demo"
+    assert any("quote not found" in f for f in check(r, T))
+
+
+def test_continuation_line_belongs_to_previous_utterance():
+    from pipeline.checks import parse_transcript
+    p = parse_transcript("# note\n[00:00:01] A: one two\nthree four\n[00:00:09] B: five")
+    assert p["lines"] == [{"ts": "00:00:01", "speaker": "A", "text": "one two three four"},
+                          {"ts": "00:00:09", "speaker": "B", "text": "five"}]
+    assert "note" not in p["body"]

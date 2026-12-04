@@ -41,33 +41,37 @@ call.calls_merged lists call 2 but no transcript for it was given
 
 You cannot check a merged record without all of its transcripts.
 
-### 3. Every quote is in its own call's transcript
+### 3. Every quote is on the cited line, said by the cited speaker
 
-For each requirement source, constraint source and conflict source:
+The transcript is first split into lines. A line is `[hh:mm:ss] Speaker: text` (brackets optional; `m:ss` and `mm:ss` work too). Lines starting with `#` are notes, not evidence: they are removed before any matching. A non-empty line without a timestamp continues the previous utterance.
 
-- The quote and the transcript are both normalized: lower case, curly quotes made straight, every character that is not a letter, digit, underscore, whitespace or apostrophe replaced by a space, runs of whitespace collapsed. The normalized quote must be a substring of the normalized transcript of the call named in `call_number`.
-- A normalized quote shorter than 8 characters fails as "too short to verify": "Yes." or "Skip it." appear in almost any call and prove nothing.
-- A quote cited to the wrong call fails, even if it exists in another call.
+Quotes are compared word-for-word with case and punctuation ignored: both sides are lower-cased, curly quotes are made straight, every character that is not a letter, digit, underscore, whitespace or apostrophe becomes a space, and runs of whitespace collapse to one.
+
+For each requirement source, constraint source and conflict source, in this order:
+
+1. **Call exists.** The call named in `call_number` must have been given.
+2. **Quote long enough.** A normalized quote shorter than 8 characters fails as "too short to verify": "Yes." or "Skip it." appear in almost any call and prove nothing. (The prompt asks the model for at least 4 words.)
+3. **Quote in the call.** The normalized quote must appear in the normalized transcript of that call (without `#` lines). A quote cited to the wrong call fails, even if it exists in another call.
+4. **Timestamp exists.** Some line of that call must have exactly this timestamp, as written.
+5. **Speaker at that timestamp.** One of the lines at that timestamp must be spoken by `speaker` (compared like quotes).
+6. **Quote on that line.** The quote must be inside the text of that speaker's line at that timestamp (including its continuation lines).
+
+Steps 5 and 6 only run when 3 and 4 passed, so one mistake gives one message.
 
 ```
 R-VOL-1: quote not found in call 1 transcript: "We process ten thousand orders an hour."
 R-RPT-1: quote too short to verify: "Skip it."
 R-SYS-4: cites call 3, which was not given
-```
-
-Why normalize: models fix punctuation and capitalization when copying. That is harmless. Changing words is not, and is caught.
-
-### 4. Every timestamp exists in that call
-
-The timestamp must appear as written in the transcript of the cited call (pattern `m:ss`, `mm:ss` or `h:mm:ss`). This catches made-up or shifted timestamps.
-
-```
 R-SYS-1: timestamp "00:09:59" not in call 1 transcript
+R-SYS-1: speaker "Sam Okafor" has no line at 00:00:57 in call 1
+R-SYS-1: quote is not on the line at 00:01:31 in call 1: "Inventory changes in NetSuite should show up in Shopify within five minutes."
 ```
 
-Note: this checks that the timestamp exists in the call, not that it is the timestamp of the exact line holding the quote.
+Why normalize: models fix punctuation and capitalization when copying. That is harmless. Changing words, moving a quote to another line or giving it to another person is not, and is caught.
 
-### 5. IDs are well formed and unique
+Limit: a quote that spans two timestamped lines cannot pass. The prompt asks for one sentence or less from a single line.
+
+### 4. IDs are well formed and unique
 
 Requirements `R-(SYS|DAT|VOL|SLA|SEC|ERR|CMP|USR|RPT|OTH)-<n>`, constraints `C-<n>`, assumptions `A-<n>`, questions `Q-<n>`; no duplicates within a list.
 
@@ -78,7 +82,7 @@ constraints: bad id "X1"
 
 Stable IDs let a later call update a requirement instead of creating a second one, and let tickets and PR comments refer to `R-SLA-1` safely.
 
-### 6. Every "must" has acceptance criteria
+### 5. Every "must" has acceptance criteria
 
 ```
 R-SYS-2: must-have without acceptance criteria
@@ -86,7 +90,7 @@ R-SYS-2: must-have without acceptance criteria
 
 A must-have nobody can test is not a contract.
 
-### 7. Coverage is consistent
+### 6. Coverage is consistent
 
 - Every requirement ID listed in `topic_coverage` must exist.
 - Every topic whose status is `partial` or `missing` must have at least one open question with that topic.

@@ -106,7 +106,7 @@ function renderTab() {
       c.sources.map((s) => `<span class="hint">call ${s.call_number} ${esc(s.timestamp)} ${esc(s.speaker)}: “${esc(s.quote)}”</span>`).join("<br>") + "</li>").join("") + "</ol>"
       : `<p class="hint">No contradictions found.</p>`;
   } else if (tab === "checks") {
-    body.innerHTML = `<p class="hint">Run by code after every model answer: schema, every quote verbatim in its call, timestamps exist, IDs, must-haves have acceptance criteria, every gap has a question. One retry with the failures, then human review.</p><ol class="list">` +
+    body.innerHTML = `<p class="hint">Run by code after every model answer: schema, every quote word-for-word (case and punctuation ignored) on the cited speaker's line at the cited timestamp, IDs, must-haves have acceptance criteria, every gap has a question. One retry with the failures, then human review.</p><ol class="list">` +
       view.attempts.map((a) => `<li>Call ${a.call}, attempt ${a.attempt} (${a.seconds}s): ` +
         (a.failures.length ? `<span class="bad">${a.failures.length} failed</span><ul>${a.failures.map((f) => `<li class="hint">${esc(f)}</li>`).join("")}</ul>` : `<span class="ok">all passed</span>`) + "</li>").join("") + "</ol>";
   } else {

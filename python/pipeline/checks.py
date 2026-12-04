@@ -16,6 +16,26 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+# A transcript line: "[00:01:22] Speaker Name: text" (brackets optional). Lines starting with "#" are notes.
+LINE_RE = re.compile(r"^\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+([^:]+?)\s*:\s*(.*)$")
+
+
+def parse_transcript(text: str) -> dict:
+    """-> {"body": text without '#' lines, "lines": [{"ts", "speaker", "text"}]}.
+    A non-empty line without a timestamp continues the previous utterance."""
+    body, lines = [], []
+    for raw in re.split(r"\r?\n", text):
+        if raw.lstrip().startswith("#"):
+            continue
+        body.append(raw)
+        m = LINE_RE.match(raw)
+        if m:
+            lines.append({"ts": m.group(1), "speaker": m.group(2).strip(), "text": m.group(3)})
+        elif raw.strip() and lines:
+            lines[-1]["text"] += " " + raw.strip()
+    return {"body": "\n".join(body), "lines": lines}
+
+
 def check(record: dict, transcripts) -> list[str]:
     """transcripts: str (single call 1) or {call_number: text}."""
     if isinstance(transcripts, str):
@@ -24,8 +44,9 @@ def check(record: dict, transcripts) -> list[str]:
              for e in Draft202012Validator(SCHEMA).iter_errors(record)]
     if fails:
         return fails
-    norms = {n: norm(t) for n, t in transcripts.items()}
-    stamps = {n: set(re.findall(r"\b\d{1,2}:\d{2}(?::\d{2})?\b", t)) for n, t in transcripts.items()}
+    parsed = {n: parse_transcript(t) for n, t in transcripts.items()}
+    norms = {n: norm(p["body"]) for n, p in parsed.items()}
+    stamps = {n: {line["ts"] for line in p["lines"]} for n, p in parsed.items()}
     for n in record["call"]["calls_merged"]:
         if n not in transcripts:
             fails.append(f"call.calls_merged lists call {n} but no transcript for it was given")
@@ -33,18 +54,31 @@ def check(record: dict, transcripts) -> list[str]:
     sources = [(r["id"], r["source"]) for r in record["requirements"]] + \
               [(c["id"], c["source"]) for c in record["constraints"]] + \
               [(f"conflict {i + 1}", s) for i, c in enumerate(record["conflicts"]) for s in c["sources"]]
-    for i, (rid, src) in enumerate(sources):
+    for rid, src in sources:
         n = src["call_number"]
         if n not in transcripts:
             fails.append(f"{rid}: cites call {n}, which was not given")
             continue
         q = norm(src["quote"])
+        quote_ok = False
         if len(q) < 8:
             fails.append(f"{rid}: quote too short to verify: {json.dumps(src['quote'], ensure_ascii=False)}")
         elif q not in norms[n]:
             fails.append(f"{rid}: quote not found in call {n} transcript: {json.dumps(src['quote'], ensure_ascii=False)}")
-        if src["timestamp"] not in stamps[n]:
-            fails.append(f"{rid}: timestamp {json.dumps(src['timestamp'], ensure_ascii=False)} not in call {n} transcript")
+        else:
+            quote_ok = True
+        ts = src["timestamp"]
+        if ts not in stamps[n]:
+            fails.append(f"{rid}: timestamp {json.dumps(ts, ensure_ascii=False)} not in call {n} transcript")
+            continue
+        if not quote_ok:
+            continue
+        at_ts = [line for line in parsed[n]["lines"] if line["ts"] == ts]
+        by_speaker = [line for line in at_ts if norm(line["speaker"]) == norm(src["speaker"])]
+        if not by_speaker:
+            fails.append(f"{rid}: speaker {json.dumps(src['speaker'], ensure_ascii=False)} has no line at {ts} in call {n}")
+        elif not any(q in norm(line["text"]) for line in by_speaker):
+            fails.append(f"{rid}: quote is not on the line at {ts} in call {n}: {json.dumps(src['quote'], ensure_ascii=False)}")
 
     for key, rx in ID_RE.items():
         ids = [x["id"] for x in record[key]]

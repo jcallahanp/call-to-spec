@@ -15,3 +15,6 @@ def cases():
     r = copy.deepcopy(merged); src = next(q["source"] for q in r["requirements"] if q["source"]["call_number"] == 2); src["call_number"] = 1; yield "wrong-call", r, {1: T1, 2: T2}
     yield "missing-transcript", merged, {1: T1}
     r = copy.deepcopy(good); r["requirements"][0]["acceptance_criteria"] = []; yield "must-no-criteria", r, {1: T1}
+    r = copy.deepcopy(good); r["requirements"][0]["source"]["speaker"] = "Sam Okafor"; yield "wrong-speaker", r, {1: T1}
+    r = copy.deepcopy(good); r["requirements"][0]["source"]["timestamp"] = "00:01:31"; yield "quote-at-wrong-line", r, {1: T1}
+    r = copy.deepcopy(good); r["requirements"][0]["source"]["quote"] = "fictional company, written for the demo"; yield "quote-from-header", r, {1: T1}

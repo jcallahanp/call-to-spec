@@ -15,7 +15,7 @@ First public release. Alpha.
 
 - Requirements record format, JSON Schema v2 (`schema/requirements.schema.json`), including `call_number` on every quote and `call.calls_merged` for multi-call merges.
 - Extraction prompt (`prompts/extract.md`) with EARS statements, MoSCoW priorities, testable acceptance criteria and a merge mode.
-- TypeScript engine (`engine/`): extract with Claude (structured outputs, bring your own key), deterministic checks, one retry with the failures, multi-call merge, Markdown renderer.
+- TypeScript engine (`engine/`): extract with Claude (structured outputs, bring your own key), deterministic checks (each quote must be on the cited speaker's line at the cited timestamp; `#` header lines are never evidence), one retry with the failures, multi-call merge, Markdown renderer.
 - CLI: `call-to-spec run | check | render`; default model `claude-opus-5-5`, overridable with `--model` or `CTS_MODEL`.
 - Static web app (`web/`): precomputed samples without a key; your own calls with your key, called from the browser; quote highlighting; JSON/Markdown export.
 - Stateless API for Cloudflare Workers (`api/`): `/v1/run`, `/v1/check`, `/v1/render`, `/v1/schema`, and GitHub helpers `/v1/github/inbox`, `/v1/github/pr`, `/v1/github/archive`.

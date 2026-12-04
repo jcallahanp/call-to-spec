@@ -6,8 +6,6 @@
 
 Turn a discovery-call transcript into a requirements spec where every requirement is checked, by code, against the words the customer actually said.
 
-> Replace `OWNER/REPO` in the badge URLs above with your GitHub path after you push the repo.
-
 ## What it does
 
 Input: one or more call transcripts (plain text, one line per utterance, `[hh:mm:ss] Speaker: text`).
@@ -24,7 +22,7 @@ Output, per customer:
 How it works:
 
 1. Claude (your API key) reads the transcript and fills the JSON schema.
-2. Plain code checks the result ([docs/checks.md](docs/checks.md)): every quote must appear verbatim in the transcript, every timestamp must exist, IDs must be well formed, every "must" needs acceptance criteria, and every topic the call did not cover must have an open question.
+2. Plain code checks the result ([docs/checks.md](docs/checks.md)): every quote must appear word-for-word (case and punctuation ignored) on the cited speaker's line at the cited timestamp, IDs must be well formed, every "must" needs acceptance criteria, and every topic the call did not cover must have an open question.
 3. If a check fails, the failures go back to the model once. If they still fail, the run is marked for human review (exit code 2). Nothing is silently accepted.
 4. Later calls with the same customer are merged into the same record: IDs stay stable, answered questions disappear, and contradictions between calls are listed as conflicts.
 
@@ -56,7 +54,7 @@ Source: call 1, Dana Ruiz at 00:00:57: "Inventory changes in NetSuite should sho
 
 You can, and you get a fluent summary. What you don't get:
 
-- **Proof.** A summary can invent a number. Here, every requirement cites a quote and a timestamp, and code rejects the record if the quote is not in the transcript.
+- **Proof.** A summary can invent a number. Here, every requirement cites a quote and a timestamp, and code rejects the record if that speaker did not say those words (case and punctuation ignored) on that line.
 - **Gaps.** A transcript cannot show what nobody asked. Ten required topics (systems, data, volume, latency, security, errors, compliance, budget, timeline, success criteria) are tracked; each one not covered must produce a follow-up question, or the check fails.
 - **Contradictions.** "Two thousand orders a day... actually three thousand" becomes a listed conflict, not a silently picked number.
 - **A stable contract across calls.** Call 2 updates call 1's record instead of producing a second, unrelated summary.
