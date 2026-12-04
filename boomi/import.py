@@ -11,7 +11,7 @@ Environment variables (nothing is read from files, nothing is printed):
     BOOMI_API_TOKEN     a Platform API token (Settings > Account Information and Setup > Platform API Tokens)
     CTS_WORKER_URL      your call-to-spec Worker, e.g. https://call-to-spec-api.<you>.workers.dev (no trailing slash)
     CTS_REVIEW_SECRET   optional, only with --deploy: your Worker's REVIEW_SECRET; sets "Worker Bearer" as an encrypted
-                        environment extension. Without it, set the extension in the UI (docs/boomi.md, step 6).
+                        environment extension. Without it, set the extension in the UI (docs/boomi.md, step 4).
 
 Re-running is safe: a component with the same name in the target folder is updated, not duplicated.
 Component ids are written to boomi/ids.local.json (git-ignored) so you can find them again.
@@ -106,8 +106,13 @@ def eq(prop, val):
 
 
 def find_or_create_folder(api, name, parent_id):
+    """Only a folder directly under parent_id, or directly under the account root when no parent is given.
+    A same-named folder deeper in the account (for example another team's) is never used."""
     for f in api.query("Folder", eq("name", name)):
-        if not f.get("deleted") and (parent_id is None or f.get("parentId") == parent_id):
+        if f.get("deleted"):
+            continue
+        top_level = f.get("fullPath", "").count("/") == 1   # "<root>/<name>"
+        if (f.get("parentId") == parent_id) if parent_id else top_level:
             print(f"folder: using existing '{f.get('fullPath', name)}' ({f['id']})")
             return f["id"]
     body = {"name": name, **({"parentId": parent_id} if parent_id else {})}
@@ -176,13 +181,16 @@ def main():
         if not m:
             fail(f"{c['name']}: unexpected response from Boomi")
         ids[c["name"]] = m.group(1)
+        if c["name"] == SECRETS and BEARER_KEY not in out:
+            fail(f"{SECRETS}: Boomi changed the property key of Worker Bearer, so the processes would not find it. "
+                 "Please open an issue with your Boomi edition.")
         print(f"{verb:8} {c['name']:<24} {ids[c['name']]}")
     local = HERE / "ids.local.json"
     local.write_text(json.dumps({"account": env["BOOMI_ACCOUNT_ID"], "folderId": folder_id, "components": ids}, indent=1) + "\n")
     print(f"ids saved to {local.relative_to(HERE.parent)}")
 
     if not a.deploy:
-        print("next: deploy both processes (docs/boomi.md step 5), or re-run with --deploy <environment-id>")
+        print("next: deploy both processes (docs/boomi.md step 3), or re-run with --deploy <environment-id>")
         return
     stamp = time.strftime("%Y%m%d.%H%M%S", time.gmtime())
     for p in PROCESSES:
@@ -193,7 +201,7 @@ def main():
         print(f"deployed {p:<24} package {pkg.get('packageVersion')} -> environment {a.deploy} (active={dep.get('active')})")
     secret = os.environ.get("CTS_REVIEW_SECRET", "").strip()
     if not secret:
-        print("next: set the Worker Bearer environment extension (docs/boomi.md step 6)")
+        print("next: set the Worker Bearer environment extension (docs/boomi.md step 4)")
         return
     body = {"@type": "EnvironmentExtensions", "id": a.deploy, "environmentId": a.deploy, "partial": True,
             "processProperties": {"ProcessProperty": [{"id": ids[SECRETS], "name": SECRETS, "ProcessPropertyValue": [

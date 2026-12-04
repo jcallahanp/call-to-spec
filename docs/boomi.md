@@ -45,9 +45,17 @@ Boomi only ever talks to your Worker, through **one** HTTP connection. Your Twil
 
 `boomi/manifest.json` lists the import order. In the XML, references between components are written `{{ID:<name>}}` and the Worker URL `{{WORKER_URL}}`; the import script fills them in.
 
+## What changes with Boomi
+
+Without Boomi, the Worker ingests a call and then calls its own notify step (email or ntfy push with the review link, if you configured one). With Boomi wired in (step 6), the Worker only forwards the event, and **CTS Call Ingest does not call `/v1/calls/notify` or `/v1/calls/alert`**: this matches the author's setup, where the bookmarked `/calls` index replaced per-call pushes.
+
+- New calls: open your `/calls` page (see [calls.md](calls.md#calls-index)).
+- Failures: a failed run ends in ERROR in Boomi's **Process Reporting** (and Boomi's own alerting, if you subscribe to process errors). The Worker sends no alert.
+- Want the push back? Add a Connector shape after the "Checks passed?" branches that POSTs `{review_id}` to `v1/calls/notify` (a new HTTP operation on **CTS Gateway**, same `Authorization` header), and one on the Catch path to `v1/calls/alert` with `{message}`. Same connection, so no extra licence.
+
 ## Before you start
 
-1. **Your Worker, with call recording working without Boomi.** Follow [self-hosting.md](self-hosting.md) and [calls.md](calls.md): storage binding (`STORE` R2 bucket or `STORE_KV` KV namespace), `REVIEW_SECRET`, Twilio, Deepgram and Anthropic secrets, your Twilio number's Voice webhook set to `POST https://<worker>/twilio/voice`. Make one test call and check it appears on your `/calls` page. Debug the Worker first; adding Boomi afterwards changes only who drives the steps. For the build kick-off, also set `BUILDS_REPO` and `BUILDS_GITHUB_TOKEN`.
+1. **Your Worker, with call recording working without Boomi.** Follow [self-hosting.md](self-hosting.md) and [calls.md](calls.md): storage binding (`STORE` R2 bucket or `STORE_KV` KV namespace), `REVIEW_SECRET`, Twilio, Deepgram and Anthropic secrets, your Twilio number's Voice webhook set to `POST https://<worker>/twilio/voice`. Make one test call and check it appears on your `/calls` page. Debug the Worker first; adding Boomi afterwards changes who drives the steps (see [What changes with Boomi](#what-changes-with-boomi)). For the build kick-off, also set `BUILDS_REPO` and `BUILDS_GITHUB_TOKEN`.
 2. **A Boomi account** where you can build and deploy integration processes with a **web services listener** (Web Services Server connector). Training and trial accounts can do this; check **Settings > Licensing** for your edition.
 3. **A runtime that the Worker can reach over public HTTPS**, attached to an environment:
    - Tested: a **Boomi-hosted cloud runtime** (a Runtime Cloud attachment). Its listener host looks like `https://c01-usa-east.integrate.boomi.com` (the `c0N` and region vary).
@@ -70,14 +78,13 @@ It checks that all 8 XML files are valid, that every reference resolves, and pri
 ```sh
 export BOOMI_ACCOUNT_ID='yourcompany-AB12CD'          # Settings > Account Information
 export BOOMI_USERNAME='you@example.com'               # the user the token belongs to
-export BOOMI_API_TOKEN='...'                          # Platform API token (step 5 above)
+read -rs BOOMI_API_TOKEN && export BOOMI_API_TOKEN   # paste the Platform API token (Before you start, item 5); not echoed, not in history
 export CTS_WORKER_URL='https://call-to-spec-api.<you>.workers.dev'   # no trailing slash
 python3 boomi/import.py
 ```
 
-It finds or creates a folder **Call-to-Spec** at the top of your account (`--folder NAME`, `--folder-id ID` or `--parent-folder-id ID` to choose another place), creates the 8 components in order and prints their ids. They are also saved to `boomi/ids.local.json` (git-ignored). Running it again updates the components with the same names in that folder instead of creating duplicates.
+It finds or creates a folder **Call-to-Spec** directly under your account's top folder (a same-named folder deeper in the account is never used; `--folder NAME`, `--folder-id ID` or `--parent-folder-id ID` choose another place), and prints the folder's full path. It then creates the 8 components in order and prints their ids. They are also saved to `boomi/ids.local.json` (git-ignored). Running it again updates the components with the same names in that folder instead of creating duplicates.
 
-Tip: keep the token out of your shell history, for example `read -rs BOOMI_API_TOKEN && export BOOMI_API_TOKEN`.
 
 ### Without the script
 
@@ -88,7 +95,7 @@ Tip: keep the token out of your shell history, for example `read -rs BOOMI_API_T
 
 In Boomi: **Deploy > Packaged Components > Create Packaged Component**, choose **CTS Call Ingest**, create the package, then **Deploy** it to your environment. Repeat for **CTS Build Kickoff**. The connection and operations are included automatically.
 
-Or let the script do it (find the environment id in **Manage > Environments**, or in the URL when you select it):
+Or let the script do it. The environment id is shown in **Manage > Runtime Management** when you select the environment (Environment ID):
 
 ```sh
 python3 boomi/import.py --deploy <environment-id>
@@ -98,9 +105,9 @@ python3 boomi/import.py --deploy <environment-id>
 
 The processes send `Authorization: Bearer <REVIEW_SECRET>` to your Worker. Set the value only as an encrypted environment extension, never as a default in the component:
 
-**Manage > Environments >** your environment **> Environment Extensions > Process Properties > CTS Call Secrets > Worker Bearer**: clear "Use Default", enter `Bearer ` followed by your Worker's `REVIEW_SECRET` (one space after `Bearer`), **Save**.
+**Manage > Runtime Management**, select your environment, **Environment Extensions > Process Properties > CTS Call Secrets > Worker Bearer**: clear "Use Default", enter `Bearer ` followed by your Worker's `REVIEW_SECRET` (one space after `Bearer`), **Save**.
 
-Extensions appear only after a process that uses the property is deployed (step 3). With the script, you can instead run step 3 with the secret in the environment; it sets the extension and does not print it:
+Extensions appear only after a process that uses the property is deployed (step 3). With the script, you can instead run step 3 with the secret in the environment; it sets the extension and does not print it. The `BOOMI_*` and `CTS_WORKER_URL` variables from step 2 must still be set, and each run re-imports (updates) the 8 components and creates new packages and deployments; that is harmless, but run it once rather than repeatedly:
 
 ```sh
 read -rs CTS_REVIEW_SECRET && export CTS_REVIEW_SECRET
@@ -127,11 +134,12 @@ curl -s -u '<user>:<token>' -X POST -H 'Content-Type: application/json' -d '{}' 
 
 ## Step 6: point the Worker at Boomi
 
-In your Worker (`api/`), set three secrets:
+Set three secrets on your Worker. `<base>` is the base URL from step 5, including `https://`:
 
 ```sh
-printf '%s' 'https://<base-host>/ws/simple/executeCtsRecording' | npx wrangler secret put RECORDING_WEBHOOK_URL
-printf '%s' 'https://<base-host>/ws/simple/executeCtsApproval'  | npx wrangler secret put APPROVAL_WEBHOOK_URL
+cd api
+printf '%s' '<base>/ws/simple/executeCtsRecording' | npx wrangler secret put RECORDING_WEBHOOK_URL
+printf '%s' '<base>/ws/simple/executeCtsApproval'  | npx wrangler secret put APPROVAL_WEBHOOK_URL
 printf 'Basic %s' "$(printf '%s' '<user>:<token>' | base64 -w0)" | npx wrangler secret put RECORDING_WEBHOOK_AUTH
 ```
 
@@ -148,7 +156,7 @@ Use a fictional conversation, with a second phone you control (or a colleague wh
 1. Start a call from your `/calls` page (Call box) to the second phone, or call your Twilio number. Talk for a minute through a made-up request ("we need a nightly export of orders to our warehouse system...").
 2. Hang up. Within about a minute, **Manage > Process Reporting** shows a **CTS Call Ingest** run. Expect COMPLETE after 30-120 s (the Worker transcribes and runs the model while Boomi waits). Its log has a line `ingest: customer ..., passed=true, N requirement(s), ...`.
 3. Reload `/calls`: the call is listed with a review link.
-4. Open the review and press **Approve** (needs `BUILDS_REPO` and `BUILDS_GITHUB_TOKEN`). Process Reporting shows **CTS Build Kickoff** COMPLETE in about 20 s; its log line has the pull request URL, and `/calls` links the PR.
+4. Open the review and press **Approve** (needs `BUILDS_REPO` and `BUILDS_GITHUB_TOKEN`). Process Reporting shows **CTS Build Kickoff** COMPLETE in about 20 s; its process log has a line `build-pr: opened <pull request URL> branch build/cust-...`, and `/calls` links the PR.
 
 ## Troubleshooting
 
@@ -163,6 +171,7 @@ Use a fictional conversation, with a second phone you control (or a colleague wh
 | Run ERROR: `API error: ...` with another message | The Worker's own error (Twilio, Deepgram, model, storage). Check the Worker as in [calls.md](calls.md); the same call works without Boomi when you delete `RECORDING_WEBHOOK_URL`. |
 | No Boomi run after a call | `RECORDING_WEBHOOK_URL` not set or wrong; or Twilio did not reach `/twilio/recording` (Twilio Console > Monitor > Logs). |
 | Run times out | The connection's read timeout is 5 minutes; ingest of a long call or a slow model can exceed it. Raise it in **CTS Gateway**. The Worker forwards the event in the background and does not wait for Boomi; in tests Boomi kept running after the Worker's connection closed. |
+| CTS Build Kickoff run ERROR: `API error: ... x-github-token ...` | The `Authorization` header was empty (Worker Bearer not set in this environment), so the Worker treated the call as a bring-your-own-key request. Set Worker Bearer (step 4). |
 | The review page or `/calls` works but Approve does nothing | `APPROVAL_WEBHOOK_URL` points at the wrong listener, or **CTS Build Kickoff** is not deployed. Check Process Reporting for an ERROR run. |
 
 ## Remove it

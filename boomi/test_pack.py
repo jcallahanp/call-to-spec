@@ -17,15 +17,15 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 
 class FakeBoomi:
     """Records calls; answers like the Platform API for the calls import.py makes."""
-    def __init__(self, existing=None):
-        self.calls, self.n, self.existing = [], 0, existing or {}
+    def __init__(self, existing=None, folders=None, drop_key=False):
+        self.calls, self.n, self.existing, self.folders, self.drop_key = [], 0, existing or {}, folders or [], drop_key
 
     query = imp.Boomi.query
 
     def call(self, method, path, body=None, xml_body=False):
         self.calls.append((method, path, body))
         if path == "Folder/query":
-            return {"result": []}
+            return {"result": self.folders}
         if path == "Folder":
             return {"id": "FOLDER1", "fullPath": "Acme/Call-to-Spec"}
         if path == "ComponentMetadata/query":
@@ -35,6 +35,8 @@ class FakeBoomi:
             if m:
                 return body
             self.n += 1
+            if self.drop_key:
+                body = body.replace(imp.BEARER_KEY, "changed-key")
             return body.replace("<bns:Component ", f'<bns:Component componentId="new-{self.n}" ', 1)
         if path == "PackagedComponent":
             return {"packageId": "pkg-" + body["componentId"], "packageVersion": body["packageVersion"]}
@@ -110,6 +112,33 @@ class Pack(unittest.TestCase):
         v = ext["processProperties"]["ProcessProperty"][0]["ProcessPropertyValue"][0]
         self.assertEqual((v["key"], v["value"], v["encryptedValueSet"]), (imp.BEARER_KEY, "Bearer s3cret", True))
         self.assertNotIn("s3cret", out)
+
+    def test_folder_only_top_level_or_given_parent(self):
+        nested = {"id": "NESTED", "fullPath": "Acme/Other team/Call-to-Spec", "parentId": "OT"}
+        top = {"id": "TOP", "fullPath": "Acme/Call-to-Spec", "parentId": "ROOT"}
+        fake = FakeBoomi(folders=[nested])
+        run_main([], ENV, fake)
+        self.assertIn(("POST", "Folder"), [(m, p) for m, p, _ in fake.calls])  # nested one ignored -> new top-level folder
+        fake = FakeBoomi(folders=[nested, top])
+        run_main([], ENV, fake)
+        self.assertNotIn(("POST", "Folder"), [(m, p) for m, p, _ in fake.calls])
+        self.assertIn('folderId="TOP"', [b for _, p, b in fake.calls if p == "Component"][0])
+        fake = FakeBoomi(folders=[nested, top])
+        run_main(["--parent-folder-id", "OT"], ENV, fake)
+        self.assertIn('folderId="NESTED"', [b for _, p, b in fake.calls if p == "Component"][0])
+
+    def test_bad_worker_url_rejected(self):
+        for bad in ("http://cts.example.com", "https://cts.example.com/", "https://cts.example.com/api", "cts.example.com"):
+            fake = FakeBoomi()
+            with self.assertRaises(SystemExit):
+                run_main([], {**ENV, "CTS_WORKER_URL": bad}, fake)
+            self.assertEqual(fake.calls, [])
+
+    def test_changed_property_key_stops(self):
+        fake = FakeBoomi(drop_key=True)
+        with self.assertRaises(SystemExit):
+            run_main([], ENV, fake)
+        self.assertEqual(len([1 for _, p, _ in fake.calls if p == "Component"]), 2)  # gateway, then secrets -> stop
 
     def test_missing_env_fails_before_network(self):
         fake = FakeBoomi()
