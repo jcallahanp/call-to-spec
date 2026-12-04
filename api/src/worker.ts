@@ -93,9 +93,10 @@ function header(req: Request, name: string, hint: string): string {
 
 async function route(req: Request, url: URL, env: Env, ctx: Ctx): Promise<Response> {
   if (req.method === "GET" && url.pathname === "/") return json({ name: "call-to-spec API", version: VERSION,
-    docs: "POST /v1/run, /v1/check, /v1/render, /v1/github/pr; GET /v1/schema. Optional call recording: POST /v1/calls/dial, /v1/calls/ingest, /v1/calls/notify, /v1/calls/alert, /v1/contacts; Twilio webhooks /twilio/*; GET /review/:id",
+    docs: "POST /v1/run, /v1/check, /v1/render, /v1/github/pr; GET /v1/schema. Optional call recording: POST /v1/calls/dial, /v1/calls/ingest, /v1/calls/notify, /v1/calls/alert, /v1/contacts; Twilio webhooks /twilio/*, GET /calls (signed index), GET /review/:id",
     byok: true, security: "none guaranteed" });
   if (req.method === "GET" && url.pathname === "/v1/schema") return json(SCHEMA);
+  if (req.method === "GET" && url.pathname === "/calls") return calls.callsIndex(req, env);
   const rid = url.pathname.match(/^\/review\/([0-9a-f-]{36})$/);
   if (rid && (req.method === "GET" || req.method === "POST")) return calls.reviewPage(req, env, rid[1]);
   if (req.method !== "POST") return bad("not found", 404);

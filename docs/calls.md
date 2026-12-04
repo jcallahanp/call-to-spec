@@ -19,6 +19,18 @@ flowchart LR
 
 You decide who is recorded and you are responsible for consent. Laws differ by place (some require every party's consent); the built-in notice is a start, not legal advice. Change it with `RECORDING_NOTICE`.
 
+## Calls index
+
+`GET /calls?sig=<sig>` lists every ingested call, newest first: date, customer, call number, duration, passed or needs review, number of requirements and open questions, approval, and a fresh signed link to each review page. It is a plain, phone-friendly page meant to be bookmarked.
+
+The `sig` is an HMAC of a fixed label with `REVIEW_SECRET`, so the link does not expire; anyone with it can read the index. Revoke it (and every review link) by rotating `REVIEW_SECRET`. Without a valid `sig` the page answers `403`. Make your link with the exported helper:
+
+```sh
+node --import tsx -e 'import("./api/src/calls.ts").then(async (c) => console.log(await c.callsLink(new Request("https://x/"), { REVIEW_SECRET: process.env.REVIEW_SECRET, PUBLIC_URL: "https://<your-worker>" })))'
+```
+
+The notify step is optional: the index is enough for most people.
+
 ## Customers
 
 Calls are grouped by the customer's phone number. Map a number to a customer once:
@@ -91,6 +103,7 @@ Twilio: set your number's Voice webhook to `POST https://<worker>/twilio/voice`.
 | `POST /v1/calls/alert` | Bearer | `{message}` | `{sent}` (for an orchestrator's error path; no call content) |
 | `POST /v1/contacts` | Bearer | `{phone, name, slug?}` | `{slug, name}` |
 | `POST /twilio/voice`, `/twilio/bridge`, `/twilio/recording` | Twilio signature | Twilio form | TwiML / 204 |
+| `GET /calls` | signed link (no expiry) | – | HTML index of calls |
 | `GET`, `POST /review/:id` | signed link | – | HTML page / approve |
 
 Routes answer `501` until their settings exist.

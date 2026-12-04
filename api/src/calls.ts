@@ -92,7 +92,7 @@ function dialTwiml(req: Request, env: Env, number: string): Response {
     `recordingStatusCallbackEvent="completed" recordingStatusCallbackMethod="POST"><Number>${xml(number)}</Number></Dial>`);
 }
 
-interface CallMeta { call_sid: string; direction: "outbound" | "inbound"; customer_number: string; owner_channel: 0 | 1; started_at: string }
+interface CallMeta { call_sid: string; direction: "outbound" | "inbound"; customer_number: string; owner_channel: 0 | 1; started_at: string; duration?: number }
 
 /** POST /v1/calls/dial {to}: Twilio rings the owner's phone; when answered, /twilio/bridge dials `to`. */
 export async function dial(req: Request, env: Env, b: any): Promise<unknown> {
@@ -141,6 +141,10 @@ export async function recordingReady(req: Request, env: Env, ctx: Ctx): Promise<
   const p = await twilioForm(req, env);
   if (p.RecordingStatus && p.RecordingStatus !== "completed") return new Response(null, { status: 204 });
   const event = { recording_sid: p.RecordingSid, call_sid: p.CallSid, duration: Number(p.RecordingDuration ?? 0), channels: Number(p.RecordingChannels ?? 0) };
+  if (p.CallSid && SID("CA").test(p.CallSid)) {  // remember the duration for the /calls index
+    const s = store(env); const meta = await getJson<CallMeta>(s, `calls/${p.CallSid}.json`);
+    if (meta) await putJson(s, `calls/${p.CallSid}.json`, { ...meta, duration: event.duration });
+  }
   if (env.RECORDING_WEBHOOK_URL) {
     ctx.waitUntil(fetch(env.RECORDING_WEBHOOK_URL, { method: "POST", body: JSON.stringify(event),
       headers: { "content-type": "application/json", ...(env.RECORDING_WEBHOOK_AUTH ? { authorization: env.RECORDING_WEBHOOK_AUTH } : {}) } })
@@ -287,6 +291,42 @@ export async function checkReviewLink(env: Env, url: URL, id: string): Promise<v
   const exp = Number(url.searchParams.get("exp")), sig = url.searchParams.get("sig") ?? "";
   if (!Number.isFinite(exp) || exp < Date.now() / 1000) throw new CallsError(403, "link expired or missing");
   if (!same(sig, await reviewSig(env, id, exp))) throw new CallsError(403, "bad link");
+}
+
+// ---------- calls index ----------
+/** Long-lived signed link to the private index (no expiry; revoke by rotating REVIEW_SECRET). */
+async function indexSig(env: Env) { return b64url(await hmac("SHA-256", env.REVIEW_SECRET!, "calls-index:v1")); }
+export async function callsLink(req: Request, env: Env): Promise<string> { return publicUrl(req, env, `/calls?sig=${await indexSig(env)}`); }
+
+/** GET /calls?sig=: every ingested call, newest first, each with a fresh signed review link. */
+export async function callsIndex(req: Request, env: Env): Promise<Response> {
+  need(env.REVIEW_SECRET, "REVIEW_SECRET");
+  if (!same(new URL(req.url).searchParams.get("sig") ?? "", await indexSig(env))) throw new CallsError(403, "bad link");
+  const s = store(env);
+  const rows: { at: string; html: string }[] = [];
+  for (const key of await s.list("reviews/")) {
+    const rv = await getJson<any>(s, key); if (!rv) continue;
+    const last = (rv.call_sids as string[]).at(-1);
+    const meta = last ? await getJson<CallMeta>(s, `calls/${last}.json`) : null;
+    const rec = rv.record ?? {};
+    const dur = meta?.duration ? `${Math.floor(meta.duration / 60)}:${String(meta.duration % 60).padStart(2, "0")}` : "–";
+    const link = await reviewLink(req, env, rv.id);
+    rows.push({ at: rv.created_at, html: `<li><a href="${h(link)}"><b>${h(rv.customer_name)}</b> <span class="m">${h(rv.customer)}</span></a>` +
+      `<div class="m">${h(String(rv.created_at).slice(0, 16).replace("T", " "))} UTC · call ${rv.call_sids.length} · ${dur} · ` +
+      `${rv.passed ? '<span class="ok">passed</span>' : '<span class="bad">needs review</span>'} · ${(rec.requirements ?? []).length} req · ` +
+      `${(rec.open_questions ?? []).length} questions${rv.approved_at ? " · approved" : ""}</div></li>` });
+  }
+  rows.sort((a, b) => b.at.localeCompare(a.at));
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Calls</title><style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b1b1b;--mut:#666;--line:#ddd}
+@media (prefers-color-scheme:dark){:root{--bg:#141414;--fg:#eee;--mut:#aaa;--line:#333}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:16px}
+ul{list-style:none;padding:0}li{border-top:1px solid var(--line);padding:10px 0}a{color:inherit;text-decoration:none}
+.m{color:var(--mut);font-size:14px}.ok{color:#2a7a2a}.bad{color:#b3261e}</style></head><body>
+<h1>Calls</h1>${rows.length ? `<ul>${rows.map((r) => r.html).join("")}</ul>` : "<p>No calls yet.</p>"}</body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex",
+    "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });
 }
 
 // ---------- notify ----------

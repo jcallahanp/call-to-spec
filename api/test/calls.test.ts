@@ -3,7 +3,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../src/worker.ts";
-import { formatTranscript, twilioSignature, type Env } from "../src/calls.ts";
+import { callsLink, formatTranscript, twilioSignature, type Env } from "../src/calls.ts";
 import { memoryStore, type KVLike } from "../src/store.ts";
 import { startFakeAnthropic, type FakeAnthropic } from "../../engine/test/fake-anthropic.ts";
 
@@ -130,6 +130,16 @@ test("full flow: recording webhook -> orchestrator -> ingest -> notify -> signed
   assert.ok(![...mem.data.keys()].some((k) => k.startsWith("recordings/")), "no audio kept by default");
   assert.match(mem.data.get(`transcripts/${CALL}.txt`), /\[00:00:05\] Alex Rivera: Thanks for making time/);
   assert.ok(seen.some((x) => x.method === "DELETE" && x.url.includes(REC)), "Twilio's copy is deleted");
+
+  // Private index: unsigned 403, signed lists the call with its duration and a signed review link.
+  assert.equal((await call(env, "/calls")).status, 403);
+  assert.equal((await call(env, "/calls?sig=nope")).status, 403);
+  const idx = new URL(await callsLink(new Request(BASE + "/"), env));
+  const ix = await call(env, idx.pathname + idx.search);
+  const ixh = await ix.text();
+  assert.equal(ix.status, 200);
+  assert.match(ixh, /Dana Ruiz/); assert.match(ixh, /5:00/); assert.match(ixh, /passed/);
+  assert.match(ixh, new RegExp(`/review/${s.review_id}\\?exp=\\d+&amp;sig=`));
 
   const n: any = await (await owner(env, "/v1/calls/notify", { review_id: s.review_id })).json();
   assert.equal(n.sent, "ntfy");
