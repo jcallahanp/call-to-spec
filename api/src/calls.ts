@@ -18,7 +18,7 @@ export interface Env {
   ANTHROPIC_API_KEY?: string; MODEL?: string;
   REVIEW_SECRET?: string; PUBLIC_URL?: string;
   RECORDING_WEBHOOK_URL?: string; RECORDING_WEBHOOK_AUTH?: string;
-  MAILER?: Mailer; NOTIFY_EMAIL_TO?: string; NOTIFY_EMAIL_FROM?: string; NTFY_URL?: string;
+  MAILER?: Mailer; NOTIFY_EMAIL_TO?: string; NOTIFY_EMAIL_FROM?: string; NTFY_URL?: string; NTFY_TOKEN?: string;
 }
 export interface Ctx { waitUntil(p: Promise<unknown>): void }
 
@@ -290,6 +290,13 @@ export async function checkReviewLink(env: Env, url: URL, id: string): Promise<v
 }
 
 // ---------- notify ----------
+/** ntfy push. Anonymous publishing is rate-limited per source IP, which Workers share: send NTFY_TOKEN (a free ntfy account). */
+async function push(env: Env, body: string, headers: Record<string, string>): Promise<{ sent: string; status?: number; detail?: string }> {
+  const h = { ...headers, ...(env.NTFY_TOKEN ? { authorization: `Bearer ${env.NTFY_TOKEN}` } : {}) };
+  let r = await fetch(env.NTFY_URL!, { method: "POST", body, headers: h });
+  if (!r.ok && r.status >= 500) r = await fetch(env.NTFY_URL!, { method: "POST", body, headers: h });
+  return r.ok ? { sent: "ntfy" } : { sent: "failed", status: r.status, detail: (await r.text()).slice(0, 200) };
+}
 /** POST /v1/calls/notify {review_id}: email (MAILER binding) with link + questions; else ntfy with the link only. */
 export async function notify(req: Request, env: Env, b: any): Promise<unknown> {
   const s = store(env);
@@ -307,8 +314,7 @@ export async function notify(req: Request, env: Env, b: any): Promise<unknown> {
     return { sent: "email" };
   }
   if (env.NTFY_URL) {  // A push channel is less private than email: send the link only, never call content.
-    const r = await fetch(env.NTFY_URL, { method: "POST", body: `New spec ${status}. Review: ${link}`, headers: { title: "call-to-spec", click: link } });
-    return { sent: r.ok ? "ntfy" : "failed" };
+    return push(env, `New spec ${status}. Review: ${link}`, { title: "call-to-spec", click: link });
   }
   return { sent: "none" };
 }
@@ -322,8 +328,7 @@ export async function alert(env: Env, b: any): Promise<unknown> {
     return { sent: "email" };
   }
   if (env.NTFY_URL) {
-    const r = await fetch(env.NTFY_URL, { method: "POST", body: msg, headers: { title: "call-to-spec: a step failed", priority: "high" } });
-    return { sent: r.ok ? "ntfy" : "failed" };
+    return push(env, msg, { title: "call-to-spec: a step failed", priority: "high" });
   }
   return { sent: "none" };
 }

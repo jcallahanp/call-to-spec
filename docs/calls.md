@@ -61,7 +61,7 @@ Secrets (`npx wrangler secret put NAME`), all optional until you use the feature
 | `DEEPGRAM_API_KEY` | Transcription. |
 | `ANTHROPIC_API_KEY` | The pipeline, server side (the stateless routes still take the key per request). |
 | `RECORDING_WEBHOOK_URL`, `RECORDING_WEBHOOK_AUTH` | Optional orchestrator. The Worker POSTs `{recording_sid, call_sid, duration, channels}` with `Authorization: <RECORDING_WEBHOOK_AUTH>`. |
-| `NTFY_URL` | Optional push fallback (link only). |
+| `NTFY_URL`, `NTFY_TOKEN` | Optional push fallback (link only). Anonymous ntfy.sh publishing is rate-limited per IP, and Workers share IPs: use a free ntfy account's access token. |
 
 Plain vars (`[vars]` in your own `wrangler.toml`, or secrets): `PUBLIC_URL` (the Worker's public origin, used to sign Twilio URLs; set it when the Worker sits behind a custom domain), `OWNER_NAME` (your label in transcripts), `RECORDING_NOTICE`, `KEEP_RECORDINGS` (`true` to keep audio; default: transcripts only), `MODEL`, `DEEPGRAM_MODEL`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM`.
 
