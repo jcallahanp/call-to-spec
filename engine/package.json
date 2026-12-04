@@ -5,10 +5,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/OWNER/REPO.git",
+    "url": "git+https://github.com/jcallahanp/call-to-spec.git",
     "directory": "engine"
   },
-  "homepage": "https://github.com/OWNER/REPO#readme",
+  "homepage": "https://github.com/jcallahanp/call-to-spec#readme",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

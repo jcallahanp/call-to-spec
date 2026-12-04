@@ -23,5 +23,5 @@ First public release. Alpha.
 - Three fictional, staged sample calls and their precomputed runs (`samples/`).
 - Offline test suite: parity, sample runs, CLI end to end against a local fake of the Anthropic API, API contract tests in-process.
 
-[Unreleased]: https://github.com/OWNER/REPO/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/OWNER/REPO/releases/tag/v0.1.0
+[Unreleased]: https://github.com/jcallahanp/call-to-spec/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jcallahanp/call-to-spec/releases/tag/v0.1.0

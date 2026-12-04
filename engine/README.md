@@ -1,6 +1,6 @@
 # call-to-spec (engine)
 
-The TypeScript core of [call-to-spec](https://github.com/OWNER/REPO): turn discovery-call transcripts into a requirements record, check every quote against the transcript with plain code, and render `SPEC.md` / `OPEN-QUESTIONS.md`. Bring your own Anthropic key.
+The TypeScript core of [call-to-spec](https://github.com/jcallahanp/call-to-spec): turn discovery-call transcripts into a requirements record, check every quote against the transcript with plain code, and render `SPEC.md` / `OPEN-QUESTIONS.md`. Bring your own Anthropic key.
 
 Not published to npm yet. Use it from the repository workspace:
 

@@ -13,7 +13,7 @@ Every command below is meant to be copied and pasted as is. They were run on a f
 ## 1. Get the code and install
 
 ```sh
-git clone https://github.com/OWNER/REPO.git call-to-spec
+git clone https://github.com/jcallahanp/call-to-spec.git call-to-spec
 cd call-to-spec
 npm ci
 ```

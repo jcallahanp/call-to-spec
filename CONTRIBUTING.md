@@ -7,7 +7,7 @@ Thanks for helping. Bug reports, fixes, new sample calls and documentation impro
 You need Node.js 24 (see `.nvmrc`; `nvm use` picks it up), npm, git, and Python 3.10+ if you touch the Python reference.
 
 ```sh
-git clone https://github.com/OWNER/REPO.git call-to-spec
+git clone https://github.com/jcallahanp/call-to-spec.git call-to-spec
 cd call-to-spec
 make install        # npm ci + python/.venv
 ```

@@ -1,6 +1,6 @@
 # call-to-spec
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/jcallahanp/call-to-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/jcallahanp/call-to-spec/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Status: alpha](https://img.shields.io/badge/status-alpha%20v0.1.0-orange)
 
@@ -96,7 +96,7 @@ Requirements: Node.js 24 (`.nvmrc`; 22 also works), npm, git. An Anthropic API k
 ### CLI
 
 ```sh
-git clone https://github.com/OWNER/REPO.git call-to-spec && cd call-to-spec
+git clone https://github.com/jcallahanp/call-to-spec.git call-to-spec && cd call-to-spec
 npm ci
 export ANTHROPIC_API_KEY=your-key-here
 npm run cli -- run samples/staged-call-01.txt
