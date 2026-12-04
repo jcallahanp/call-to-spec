@@ -179,8 +179,13 @@ mark { background: none; color: var(--text-1); text-decoration: underline; text-
 .result-wrap { margin-top: var(--space-6); }
 .why { margin-top: var(--space-7); }
 @media (max-width: 600px) {
-  .tab { min-height: 40px; }
-  .top__links a { display: inline-flex; align-items: center; min-height: 40px; }
+  .tab, .btn { min-height: 44px; }
+  .top__links a, .foot a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Every spec tab stays in view on phones: wrap instead of scrolling sideways. */
+  .tabs--spec { display: flex; flex-wrap: wrap; overflow: visible; }
+  .tabs--spec .tab { flex: 1 1 auto; }
 }
+.form-error { color: var(--warn); font-size: var(--fs-sm); margin: var(--space-3) 0 0; }
+[aria-invalid] { border-color: var(--warn) !important; }
 #own-pane > .hint:first-child { margin-top: 0; }
 code { white-space: nowrap; }

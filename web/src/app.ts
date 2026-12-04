@@ -5,6 +5,8 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySele
 const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const schemaFailures = (r: unknown) => check(r as RecordV2, {}).filter((f) => f.startsWith("schema:"));
 const motion = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") as ScrollBehavior;
+const ACRONYMS = new Set(["sla", "api", "edi", "sku", "sso", "id", "ui", "pii", "erp", "crm", "hipaa", "csv"]);
+const topic = (s: string) => s.split(/[_\s]+/).filter(Boolean).map((w) => ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(" ");
 const title = (s: string) => s.replace(/_/g, "-").replace(/(^|[\s-])([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase());
 
 $<HTMLInputElement>("#model").value = DEFAULT_MODEL;
@@ -67,12 +69,22 @@ function addCall() {
 }
 addCall();
 $("#add-call").onclick = addCall;
+// Typing into a flagged field clears its flag.
+$("#own-pane").addEventListener("input", (e) => (e.target as HTMLElement).removeAttribute("aria-invalid"));
 $("#run").onclick = async () => {
   const calls = [...document.querySelectorAll<HTMLTextAreaElement>("#calls textarea")].map((t) => t.value.trim()).filter(Boolean);
   const apiKey = $<HTMLInputElement>("#key").value.trim();
   const model = $<HTMLInputElement>("#model").value.trim() || undefined;
   const prog = $("#progress");
-  if (!calls.length || !apiKey) { prog.hidden = false; prog.textContent = "Paste at least one transcript and your API key."; return; }
+  const err = $("#own-error"); const first = $<HTMLTextAreaElement>("#call-1"); const keyEl = $<HTMLInputElement>("#key");
+  first.toggleAttribute("aria-invalid", !calls.length); keyEl.toggleAttribute("aria-invalid", !apiKey);
+  if (!calls.length || !apiKey) {
+    err.hidden = false;
+    err.textContent = !calls.length && !apiKey ? "Paste a transcript in Call 1 and your API key." : !calls.length ? "Paste a transcript in Call 1." : "Paste your API key.";
+    (!calls.length ? first : keyEl).focus();
+    return;
+  }
+  err.hidden = true;
   const btn = $<HTMLButtonElement>("#run"); btn.disabled = true; prog.hidden = false;
   prog.textContent = `Running ${calls.length} call(s) with ${model ?? "the default model"}. About 1-2 minutes per call…\n`;
   try {
@@ -121,6 +133,7 @@ const ref = (call: unknown, ts: unknown) => `<span class="mono">call ${esc(call)
 
 function renderTab() {
   if (!view) return; const r = view.record; const body = $("#tab-body");
+  $(".legend").hidden = tab !== "reqs";
   body.scrollTop = 0;
   if (tab === "reqs") {
     body.innerHTML = r.requirements.map((q, i) => `
@@ -140,7 +153,7 @@ function renderTab() {
     markSelected();
   } else if (tab === "questions") {
     body.innerHTML = `<p class="hint">Gaps to close with the customer before the build starts.</p><ol class="list">` +
-      r.open_questions.map((q) => `<li><b>${esc(q.question)}</b><br><span class="hint">${esc(q.topic)} · ${esc(q.why_it_matters)}</span></li>`).join("") + "</ol>";
+      r.open_questions.map((q) => `<li><b>${esc(q.question)}</b><br><span class="hint">${esc(topic(q.topic))} · ${esc(q.why_it_matters)}</span></li>`).join("") + "</ol>";
   } else if (tab === "conflicts") {
     body.innerHTML = r.conflicts.length ? `<ol class="list">` + r.conflicts.map((c) => `<li>${esc(c.description)}<br>` +
       c.sources.map((s) => `<span class="hint">${ref(s.call_number, s.timestamp)} ${esc(s.speaker)}: “${esc(s.quote)}”</span>`).join("<br>") + "</li>").join("") + "</ol>"
