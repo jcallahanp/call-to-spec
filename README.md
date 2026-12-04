@@ -66,21 +66,21 @@ You can, and you get a fluent summary. What you don't get:
 
 ```mermaid
 flowchart LR
-  T[Transcript(s)] --> E[extract<br/>Claude, your key]
-  E --> C{checks<br/>plain code}
-  C -- fail, 1st time --> E
+  T["Transcript(s)"] --> E["extract<br/>Claude, your key"]
+  E --> C{"checks<br/>plain code"}
+  C -- "fail, 1st time" --> E
   C -- pass --> R[render]
-  C -- fail again --> H[flag for human review]
-  R --> S[SPEC.md<br/>OPEN-QUESTIONS.md<br/>requirements.json]
+  C -- fail again --> H["flag for human review"]
+  R --> S["SPEC.md<br/>OPEN-QUESTIONS.md<br/>requirements.json"]
 
-  subgraph engine [engine/ - TypeScript, one codebase]
+  subgraph engine ["engine/ (TypeScript, one codebase)"]
     E
     C
     R
   end
-  engine --- CLI[CLI<br/>Node]
-  engine --- WEB[web/<br/>static app, browser]
-  engine --- API[api/<br/>Cloudflare Worker]
+  engine --- CLI["CLI<br/>Node"]
+  engine --- WEB["web/<br/>static app, browser"]
+  engine --- API["api/<br/>Cloudflare Worker"]
 ```
 
 - `engine/` – TypeScript core: extract, checks, render, merge. Used by all three front ends.

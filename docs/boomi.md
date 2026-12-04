@@ -14,12 +14,12 @@ One HTTP client connection, pointed at your API. Boomi talks to nothing else: th
 
 ```mermaid
 flowchart LR
-  S[Schedule] --> I[inbox<br/>POST /v1/github/inbox]
-  I --> R[run<br/>POST /v1/run]
-  R --> D{decide<br/>passed?}
-  D -- yes --> P[PR<br/>POST /v1/github/pr]
-  D -- no --> F[PR marked needs review<br/>+ alert]
-  P --> A[archive<br/>POST /v1/github/archive]
+  S[Schedule] --> I["inbox<br/>POST /v1/github/inbox"]
+  I --> R["run<br/>POST /v1/run"]
+  R --> D{"decide<br/>passed?"}
+  D -- yes --> P["PR<br/>POST /v1/github/pr"]
+  D -- no --> F["PR marked needs review<br/>+ alert"]
+  P --> A["archive<br/>POST /v1/github/archive"]
   F --> A
 ```
 
