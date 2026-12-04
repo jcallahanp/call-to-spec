@@ -51,7 +51,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 ## API on Cloudflare Workers
 
-Requirements: a Cloudflare account. The Workers Free plan is enough for `/v1/check`, `/v1/render`, `/v1/schema` and the GitHub endpoints. `/v1/run` streams a long model response (tens of thousands of tokens) and then parses and checks it, which can exceed the Free plan's CPU limit per request; plan on the Workers Paid plan for `/v1/run`. `/v1/run` has not been tested on the Free plan.
+Requirements: a Cloudflare account. The Workers Free plan is enough for `/v1/check`, `/v1/render`, `/v1/schema` and the GitHub endpoint. Call recording needs storage and its own keys: see [calls.md](calls.md). `/v1/run` streams a long model response (tens of thousands of tokens) and then parses and checks it, which can exceed the Free plan's CPU limit per request; plan on the Workers Paid plan for `/v1/run`. `/v1/run` has not been tested on the Free plan.
 
 ```sh
 npm ci

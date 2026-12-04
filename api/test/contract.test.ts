@@ -42,8 +42,9 @@ test("render returns SPEC.md and OPEN-QUESTIONS.md", async () => {
   assert.match(j.spec_md, /^# SPEC: Larkspur/); assert.match(j.questions_md, /^Subject: Follow-up questions/);
 });
 test("run needs a key", async () => assert.equal((await post("/v1/run", { calls: [t1] })).status, 401));
-test("github endpoints need a token", async () => {
-  for (const p of ["/v1/github/pr", "/v1/github/inbox", "/v1/github/archive"]) assert.equal((await post(p, {})).status, 401, p);
+test("github/pr needs a token", async () => assert.equal((await post("/v1/github/pr", {})).status, 401));
+test("retired GitHub inbox endpoints are gone", async () => {
+  for (const p of ["/v1/github/inbox", "/v1/github/archive"]) assert.equal((await post(p, {}, { "x-github-token": "t" })).status, 404, p);
 });
 test("rejects empty calls", async () => assert.equal((await post("/v1/check", { record: rec, calls: [] })).status, 400));
 test("rejects more than 6 calls", async () =>
@@ -86,11 +87,6 @@ test("github/pr makes branch, commit and PR with the caller's token (fake GitHub
   } finally { globalThis.fetch = real; }
 });
 
-test("github/archive only accepts inbox/<customer>/call-<n>.txt paths", async () => {
-  const r = await post("/v1/github/archive", { repo: "acme/specs", files: ["../etc/passwd"] }, { "x-github-token": "gh-test" });
-  assert.equal(r.status, 400);
-});
-
 test("GET / reports the engine version", async () => {
   const pkg = JSON.parse(readFileSync(new URL("engine/package.json", root), "utf8"));
   assert.equal(((await (await call("/")).json()) as any).version, pkg.version);
@@ -109,7 +105,7 @@ test("render refuses a record that fails the schema, with the failures", async (
 test("github endpoints reject bad repo, branch and base names", async () => {
   const h = { "x-github-token": "gh-test" };
   const files = { "SPEC.md": "x" };
-  for (const repo of ["../x", "a/..", "a/b/c", "a"]) assert.equal((await post("/v1/github/inbox", { repo }, h)).status, 400, repo);
+  for (const repo of ["../x", "a/..", "a/b/c", "a"]) assert.equal((await post("/v1/github/pr", { repo, branch: "ok", title: "t", files }, h)).status, 400, repo);
   assert.equal((await post("/v1/github/pr", { repo: "a/b", branch: "x/../y", title: "t", files }, h)).status, 400);
   assert.equal((await post("/v1/github/pr", { repo: "a/b", branch: "ok", base: "main..x", title: "t", files }, h)).status, 400);
   assert.equal((await post("/v1/github/pr", { repo: "a/b", branch: "ok", title: "t", files: { "../evil": "x" } }, h)).status, 400);

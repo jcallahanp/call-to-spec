@@ -1,0 +1,156 @@
+// Call-recording routes, offline: Twilio, Deepgram and the model are faked; storage is in memory.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import worker from "../src/worker.ts";
+import { formatTranscript, twilioSignature, type Env } from "../src/calls.ts";
+import { memoryStore, type KVLike } from "../src/store.ts";
+import { startFakeAnthropic, type FakeAnthropic } from "../../engine/test/fake-anthropic.ts";
+
+const root = new URL("../../", import.meta.url);
+const rec = JSON.parse(readFileSync(new URL("fixtures/good-record.json", root), "utf8"));
+const t1 = readFileSync(new URL("samples/staged-call-01.txt", root), "utf8");
+
+const SID = "AC" + "1".repeat(32), TOKEN = "twilio-test-token", CALL = "CA" + "2".repeat(32), REC = "RE" + "3".repeat(32);
+const OWNER = "+15550000001", CUSTOMER = "+15550000002", NUMBER = "+15550000003";
+const BASE = "https://calls.example";
+
+// Memory store exposed through the KV interface the Worker binds.
+function kv(): KVLike & { mem: ReturnType<typeof memoryStore> } {
+  const mem = memoryStore();
+  return { mem,
+    get: ((k: string, type: string) => (type === "arrayBuffer" ? mem.bytes(k) : mem.text(k))) as KVLike["get"],
+    put: async (k, v) => mem.put(k, v),
+    list: async ({ prefix }) => ({ keys: (await mem.list(prefix)).map((name) => ({ name })), list_complete: true }) };
+}
+const envWith = (over: Partial<Env> = {}): Env => ({ STORE_KV: kv(), TWILIO_ACCOUNT_SID: SID, TWILIO_AUTH_TOKEN: TOKEN, TWILIO_NUMBER: NUMBER,
+  OWNER_PHONE: OWNER, OWNER_NAME: "Alex Rivera", DEEPGRAM_API_KEY: "dg-test", ANTHROPIC_API_KEY: "ak-test", REVIEW_SECRET: "review-secret",
+  PUBLIC_URL: BASE, ...over });
+
+const waits: Promise<unknown>[] = [];
+const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); } };
+const call = (env: Env, path: string, init: RequestInit = {}) => worker.fetch(new Request(BASE + path, init), env, ctx);
+const owner = (env: Env, path: string, body: unknown) =>
+  call(env, path, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer review-secret" }, body: JSON.stringify(body) });
+async function twilio(env: Env, path: string, params: Record<string, string>, sig?: string) {
+  const s = sig ?? (await twilioSignature(TOKEN, BASE + path, params));
+  return call(env, path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": s }, body: new URLSearchParams(params).toString() });
+}
+
+// Utterances from the staged call: Alex on channel 0 (owner), everyone else on channel 1 (customer).
+const utterances = t1.split("\n").map((l) => l.match(/^\[(\d\d):(\d\d):(\d\d)\] ([^:]+): (.*)$/)).filter(Boolean)
+  .map((m) => ({ start: +m![1] * 3600 + +m![2] * 60 + +m![3] + 0.4, channel: m![4] === "Alex Rivera" ? 0 : 1, transcript: m![5] }));
+// The same record with every customer-side speaker named as the contact, as a two-channel transcript labels them.
+const rec2 = JSON.parse(JSON.stringify(rec), (k, v) => (k === "speaker" && v !== "Alex Rivera" ? "Dana Ruiz" : v));
+
+let fake: FakeAnthropic; const realFetch = globalThis.fetch;
+const seen: { url: string; method: string; auth: string | null; body?: string }[] = [];
+before(async () => {
+  fake = await startFakeAnthropic(); process.env.ANTHROPIC_BASE_URL = fake.url;
+  globalThis.fetch = (async (input: any, init: any = {}) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const method = init.method ?? (input instanceof Request ? input.method : "GET");
+    if (url.startsWith(fake.url)) return realFetch(input, init);
+    seen.push({ url, method, auth: new Headers(init.headers).get("authorization"), body: typeof init.body === "string" ? init.body : undefined });
+    if (url.endsWith("/Calls.json")) return Response.json({ sid: CALL, status: "queued" }, { status: 201 });
+    if (url.includes(`/Recordings/${REC}.wav`)) return new Response(new Uint8Array([82, 73, 70, 70, 1, 2, 3]));
+    if (url.includes(`/Recordings/${REC}.json`) && method === "DELETE") return new Response(null, { status: 204 });
+    if (url.startsWith("https://api.deepgram.com/v1/listen")) return Response.json({ results: { utterances } });
+    if (url.startsWith("https://boomi.example/")) return new Response("ok");
+    if (url.startsWith("https://ntfy.example/")) return new Response("ok");
+    return new Response("unexpected " + url, { status: 500 });
+  }) as typeof fetch;
+});
+after(() => { globalThis.fetch = realFetch; fake.close(); });
+
+test("call routes answer 501 until configured, 401 without the owner token", async () => {
+  assert.equal((await call({}, "/v1/calls/dial", { method: "POST", body: "{}" })).status, 501);
+  assert.equal((await call(envWith(), "/v1/calls/dial", { method: "POST", body: "{}" })).status, 401);
+  assert.equal((await call(envWith(), "/v1/calls/ingest", { method: "POST", headers: { authorization: "Bearer nope" }, body: "{}" })).status, 401);
+});
+
+test("Twilio webhooks reject a bad signature", async () => {
+  const r = await twilio(envWith(), "/twilio/voice", { CallSid: CALL, From: CUSTOMER, AccountSid: SID }, "bad");
+  assert.equal(r.status, 403);
+});
+
+test("inbound call: notice, dual-channel recording, forwarded to the owner", async () => {
+  const env = envWith();
+  const r = await twilio(env, "/twilio/voice", { CallSid: CALL, From: CUSTOMER, AccountSid: SID });
+  const x = await r.text();
+  assert.equal(r.status, 200);
+  assert.match(x, /<Say>This call is recorded/);
+  assert.match(x, /record="record-from-answer-dual"/);
+  assert.match(x, new RegExp(`recordingStatusCallback="${BASE}/twilio/recording"`));
+  assert.match(x, new RegExp(`<Number>\\${OWNER}</Number>`));
+  const meta = JSON.parse((await (env.STORE_KV as any).mem.text(`calls/${CALL}.json`))!);
+  assert.deepEqual([meta.direction, meta.owner_channel, meta.customer_number], ["inbound", 1, CUSTOMER]);
+});
+
+test("dial validates the number and starts a Twilio call to the owner", async () => {
+  const env = envWith();
+  assert.equal((await owner(env, "/v1/calls/dial", { to: "12345" })).status, 400);
+  seen.length = 0;
+  const r = await owner(env, "/v1/calls/dial", { to: CUSTOMER });
+  assert.deepEqual(await r.json(), { call_sid: CALL, status: "queued" });
+  const form = new URLSearchParams(seen[0].body);
+  assert.equal(form.get("To"), OWNER);
+  assert.equal(form.get("Url"), `${BASE}/twilio/bridge?to=${encodeURIComponent(CUSTOMER)}`);
+  const b = await twilio(env, `/twilio/bridge?to=${encodeURIComponent(CUSTOMER)}`, { CallSid: CALL, AccountSid: SID });
+  assert.match(await b.text(), new RegExp(`<Number>\\${CUSTOMER}</Number>`));
+});
+
+test("formatTranscript orders both channels by time with speaker names", () => {
+  const t = formatTranscript([{ start: 5.2, channel: 1, transcript: "Hi there." }, { start: 1, channel: 0, transcript: " Hello  you. " }],
+    ["Owner", "Customer"], ["note"]);
+  assert.equal(t, "# note\n\n[00:00:01] Owner: Hello you.\n[00:00:05] Customer: Hi there.\n");
+});
+
+test("full flow: recording webhook -> orchestrator -> ingest -> notify -> signed review page -> approve", async () => {
+  const env = envWith({ RECORDING_WEBHOOK_URL: "https://boomi.example/ws/cts", RECORDING_WEBHOOK_AUTH: "Basic eHg6eXk=", NTFY_URL: "https://ntfy.example/topic" });
+  const mem = (env.STORE_KV as any).mem;
+  await owner(env, "/v1/contacts", { phone: CUSTOMER, name: "Dana Ruiz", slug: "larkspur" });
+  await owner(env, "/v1/calls/dial", { to: CUSTOMER });
+
+  seen.length = 0; waits.length = 0;
+  const w = await twilio(env, "/twilio/recording", { CallSid: CALL, RecordingSid: REC, RecordingStatus: "completed", RecordingDuration: "300", RecordingChannels: "2", AccountSid: SID });
+  assert.equal(w.status, 204);
+  await Promise.all(waits);
+  const fwd = seen.find((s) => s.url === "https://boomi.example/ws/cts")!;
+  assert.equal(fwd.auth, "Basic eHg6eXk=");
+  assert.deepEqual(JSON.parse(fwd.body!), { recording_sid: REC, call_sid: CALL, duration: 300, channels: 2 });
+
+  fake.replies = [rec2];
+  const r = await owner(env, "/v1/calls/ingest", { recording_sid: REC, call_sid: CALL });
+  const s: any = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(s));
+  assert.equal(s.passed, true, JSON.stringify(s.failures));
+  assert.equal(s.customer, "larkspur");
+  assert.deepEqual(s.calls_merged, [1]);
+  assert.ok(mem.data.has(`recordings/${CALL}.wav`));
+  assert.match(mem.data.get(`transcripts/${CALL}.txt`), /\[00:00:05\] Alex Rivera: Thanks for making time/);
+  assert.ok(seen.some((x) => x.method === "DELETE" && x.url.includes(REC)), "Twilio's copy is deleted");
+
+  const n: any = await (await owner(env, "/v1/calls/notify", { review_id: s.review_id })).json();
+  assert.equal(n.sent, "ntfy");
+  const push = seen.filter((x) => x.url.startsWith("https://ntfy.example/")).pop()!;
+  assert.doesNotMatch(push.body!, /NetSuite/, "push carries the link only, no call content");
+
+  const link = new URL(s.review_url);
+  assert.equal((await call(env, link.pathname)).status, 403, "no signature");
+  assert.equal((await call(env, link.pathname + link.search.replace(/sig=./, "sig=x"))).status, 403, "bad signature");
+  const page = await call(env, link.pathname + link.search);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /<mark>Inventory changes in NetSuite should show up in Shopify within five minutes\.<\/mark>/);
+  assert.match(html, /Approve spec/);
+  const ap = await call(env, link.pathname + link.search, { method: "POST" });
+  assert.equal(ap.status, 303);
+  assert.match(await (await call(env, link.pathname + link.search)).text(), /Approved 20/);
+});
+
+test("ingest refuses a call it never saw and a malformed SID", async () => {
+  const env = envWith();
+  assert.equal((await owner(env, "/v1/calls/ingest", { call_sid: "../x" })).status, 400);
+  assert.equal((await owner(env, "/v1/calls/ingest", { call_sid: "CA" + "9".repeat(32), recording_sid: REC })).status, 404);
+});

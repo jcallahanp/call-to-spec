@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Optional automatic call recording in the API ([docs/calls.md](docs/calls.md)): Twilio bridge and inbound calls with a recording notice, two-channel recording, Deepgram per-channel transcripts, merge of all calls of a customer, private R2/KV storage, signed review page with Approve, email or push notice.
+
+### Removed
+
+- `/v1/github/inbox` and `/v1/github/archive`: GitHub holds code and instructions, never call transcripts. `/v1/github/pr` stays.
+
 ## [0.1.0] - 2026-12-04
 
 First public release. Alpha.

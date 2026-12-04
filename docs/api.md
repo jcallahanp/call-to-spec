@@ -33,7 +33,7 @@ curl -s $API/
 {
  "name": "call-to-spec API",
  "version": "0.1.0",
- "docs": "POST /v1/run, /v1/check, /v1/render, /v1/github/inbox, /v1/github/pr, /v1/github/archive; GET /v1/schema",
+ "docs": "POST /v1/run, /v1/check, /v1/render, /v1/github/pr; GET /v1/schema. Optional call recording: ...",
  "byok": true,
  "security": "none guaranteed"
 }
@@ -120,37 +120,9 @@ jq -n --slurpfile r samples/runs/larkspur-1/requirements.json '{record: $r[0]}' 
 }
 ```
 
-## GitHub endpoints
+## GitHub endpoint
 
-These let an orchestrator keep calls and specs in a GitHub repository (see [architecture.md](architecture.md#multi-call-inbox-api)). Repository layout:
-
-```
-inbox/<customer>/call-1.txt        new calls, numbered oldest first
-processed/<customer>/call-1.txt    calls already turned into a spec
-```
-
-`<customer>` may contain letters, digits, `_`, `.` and `-`.
-
-### `POST /v1/github/inbox`
-
-Lists customers that have new calls in `inbox/`. For each, returns all of that customer's calls (processed and new, oldest first), so you can run a full merge.
-
-```json
-{ "repo": "<owner>/<repo>" }
-```
-
-```json
-{
- "items": [
-  {
-   "customer": "larkspur",
-   "call_files": ["processed/larkspur/call-1.txt", "inbox/larkspur/call-2.txt"],
-   "new_files": ["inbox/larkspur/call-2.txt"],
-   "calls": ["...call 1 text...", "...call 2 text..."]
-  }
- ]
-}
-```
+GitHub holds code and instructions, never call data. The one GitHub helper opens a pull request from approved output, for example to start a build.
 
 ### `POST /v1/github/pr`
 
@@ -177,26 +149,16 @@ Creates a branch from the base branch, commits the given files in one commit, an
 { "url": "https://github.com/<owner>/<repo>/pull/7", "number": 7 }
 ```
 
-### `POST /v1/github/archive`
+## Call recording endpoints
 
-Moves files from `inbox/` to `processed/` in one commit on the default branch. Call it after the PR is open.
-
-```json
-{ "repo": "<owner>/<repo>", "files": ["inbox/larkspur/call-2.txt"] }
-```
-
-```json
-{ "moved": 1, "commit": "3f9c..." }
-```
-
-Only paths of the form `inbox/<customer>/call-<n>.txt` are accepted.
+Optional routes that record calls, transcribe them and keep the results in your own private storage: see [calls.md](calls.md).
 
 ## Typical orchestration
 
-1. `POST /v1/github/inbox` → items.
-2. For each item: `POST /v1/run` with `calls`.
-3. If `passed`: `POST /v1/github/pr` with `spec_md`, `questions_md` and the record. If not: open the PR anyway with "needs review" in the title, or alert a person.
-4. `POST /v1/github/archive` with the item's `new_files`.
+1. A call ends; the recording event reaches your orchestrator (or the Worker itself).
+2. `POST /v1/calls/ingest` → summary with `passed` and a review link.
+3. `POST /v1/calls/notify` → you get the link and the questions draft.
+4. After approval, optionally `POST /v1/github/pr` to start a build from the approved instructions.
 
 ## Testing the API
 

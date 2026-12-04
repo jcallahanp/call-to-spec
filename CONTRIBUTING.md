@@ -71,7 +71,7 @@ Changes to the schema or the prompt affect every result. Explain why in the PR, 
 ```
 feat(cli): add --json flag to check
 fix(checks): accept h:mm:ss timestamps
-docs(api): document the archive endpoint
+docs(api): document the review page
 test(engine): cover merge with three calls
 ```
 

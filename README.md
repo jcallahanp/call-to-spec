@@ -132,7 +132,7 @@ npx wrangler login
 npm run deploy -w call-to-spec-api
 ```
 
-This needs a Cloudflare account. The Workers Free plan covers `check`, `render` and the GitHub endpoints; `/v1/run` streams a long model response and may need the Workers Paid plan's CPU limits (see [docs/self-hosting.md](docs/self-hosting.md)). Endpoints and examples: [docs/api.md](docs/api.md). There is no public hosted API; you run your own.
+This needs a Cloudflare account. The Workers Free plan covers `check`, `render` and the GitHub endpoint; `/v1/run` streams a long model response and may need the Workers Paid plan's CPU limits (see [docs/self-hosting.md](docs/self-hosting.md)). Endpoints and examples: [docs/api.md](docs/api.md). There is no public hosted API; you run your own.
 
 Full walkthrough: [docs/quickstart.md](docs/quickstart.md).
 
@@ -163,6 +163,7 @@ Alpha, v0.1.0. The record format (schema v2) may change before 1.0. See [CHANGEL
 - [Schema: every field](docs/schema.md)
 - [Checks: what they do and why](docs/checks.md)
 - [API reference](docs/api.md)
+- [Automatic call recording (optional)](docs/calls.md)
 - [Self-hosting](docs/self-hosting.md)
 - [FAQ](docs/faq.md)
 

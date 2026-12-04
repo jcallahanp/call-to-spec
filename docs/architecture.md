@@ -79,13 +79,6 @@ The pipeline was first written in Python. The TypeScript port is tested against 
 
 Nothing is written to disk or logged by this code. See [SECURITY.md](../SECURITY.md) for what that does and does not mean.
 
-## Multi-call inbox (API)
+## Automatic call recording (API, optional)
 
-The API also has three GitHub endpoints that let an orchestrator (a cron job, a GitHub Action, an iPaaS process) run the whole loop:
-
-```
-inbox/<customer>/call-<n>.txt     new transcripts land here
-processed/<customer>/call-<n>.txt moved here after a spec PR is opened
-```
-
-`POST /v1/github/inbox` lists customers with new calls (returning all their calls, processed and new, oldest first, so the spec is a full merge); `/v1/run` builds the spec; `/v1/github/pr` opens a pull request with it; `/v1/github/archive` moves the new calls to `processed/`. Details in [api.md](api.md). The Boomi pack ([boomi.md](boomi.md)) is one such orchestrator.
+The API can also record calls (Twilio, two channels so each speaker is reliable), transcribe them (Deepgram), merge every call of a customer into one spec, keep everything in private storage behind the Worker, and send a signed review link. No call data goes to GitHub. Details in [calls.md](calls.md). An orchestrator such as the Boomi pack ([boomi.md](boomi.md)) can drive the steps.
