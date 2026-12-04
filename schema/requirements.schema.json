@@ -1,0 +1,372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Call-to-Spec requirements record v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "call",
+    "summary",
+    "requirements",
+    "constraints",
+    "assumptions",
+    "open_questions",
+    "topic_coverage",
+    "conflicts"
+  ],
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quote",
+        "speaker",
+        "timestamp",
+        "call_number"
+      ],
+      "properties": {
+        "quote": {
+          "type": "string",
+          "description": "Exact words copied from the transcript (verbatim substring)."
+        },
+        "speaker": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp of the line as written in the transcript, e.g. 00:04:12."
+        },
+        "call_number": {
+          "type": "integer",
+          "description": "Which call the quote comes from (1 = first call)."
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "requirement_ids",
+        "note"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "covered",
+            "partial",
+            "missing"
+          ]
+        },
+        "requirement_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "2"
+    },
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "customer",
+        "date",
+        "participants",
+        "call_number",
+        "calls_merged"
+      ],
+      "properties": {
+        "customer": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "participants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "role",
+              "side"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "side": {
+                "type": "string",
+                "enum": [
+                  "customer",
+                  "vendor"
+                ]
+              }
+            }
+          }
+        },
+        "call_number": {
+          "type": "integer"
+        },
+        "calls_merged": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "All call numbers this record covers."
+        }
+      }
+    },
+    "summary": {
+      "type": "string",
+      "description": "3 sentences max: business problem, desired outcome, why now."
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "topic",
+          "statement",
+          "priority",
+          "acceptance_criteria",
+          "source",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "R-<TOPIC>-<n>, e.g. R-SYS-1. Stable: derived from topic + order of first mention."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "functional",
+              "non_functional"
+            ]
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "systems",
+              "data",
+              "volume",
+              "latency_sla",
+              "auth_security",
+              "error_handling",
+              "compliance",
+              "users_workflow",
+              "reporting",
+              "other"
+            ]
+          },
+          "statement": {
+            "type": "string",
+            "description": "EARS form: 'When <trigger>, the system shall <response>.' or 'The system shall <response>.'"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "must",
+              "should",
+              "could",
+              "wont"
+            ]
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Testable: Given/When/Then with a number or observable fact."
+            }
+          },
+          "source": {
+            "$ref": "#/$defs/source"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "agreed",
+              "tentative"
+            ],
+            "description": "agreed = customer confirmed; tentative = mentioned but not confirmed."
+          }
+        }
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "category",
+          "statement",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "C-<n>"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "budget",
+              "timeline",
+              "technology",
+              "compliance",
+              "organizational",
+              "other"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "statement",
+          "risk_if_wrong"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "risk_if_wrong": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "question",
+          "why_it_matters",
+          "topic"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "why_it_matters": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "description",
+          "sources"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/source"
+            }
+          }
+        }
+      }
+    },
+    "topic_coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "systems",
+        "data",
+        "volume",
+        "latency_sla",
+        "auth_security",
+        "error_handling",
+        "compliance",
+        "budget",
+        "timeline",
+        "success_criteria"
+      ],
+      "properties": {
+        "systems": {
+          "$ref": "#/$defs/coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/coverage"
+        },
+        "volume": {
+          "$ref": "#/$defs/coverage"
+        },
+        "latency_sla": {
+          "$ref": "#/$defs/coverage"
+        },
+        "auth_security": {
+          "$ref": "#/$defs/coverage"
+        },
+        "error_handling": {
+          "$ref": "#/$defs/coverage"
+        },
+        "compliance": {
+          "$ref": "#/$defs/coverage"
+        },
+        "budget": {
+          "$ref": "#/$defs/coverage"
+        },
+        "timeline": {
+          "$ref": "#/$defs/coverage"
+        },
+        "success_criteria": {
+          "$ref": "#/$defs/coverage"
+        }
+      }
+    }
+  }
+}

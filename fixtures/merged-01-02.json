@@ -1,0 +1,561 @@
+{
+  "schema_version": "2",
+  "call": {
+    "customer": "Larkspur Home Goods",
+    "date": "2026-12-09",
+    "participants": [
+      {
+        "name": "Dana Ruiz",
+        "role": "Director of IT",
+        "side": "customer"
+      },
+      {
+        "name": "Sam Okafor",
+        "role": "Ops Manager",
+        "side": "customer"
+      },
+      {
+        "name": "Priya Nair",
+        "role": "Finance Lead",
+        "side": "customer"
+      },
+      {
+        "name": "Alex Rivera",
+        "role": "Solutions Engineer",
+        "side": "vendor"
+      }
+    ],
+    "call_number": 2,
+    "calls_merged": [
+      1,
+      2
+    ]
+  },
+  "summary": "Larkspur sells online through Shopify, but inventory lives in NetSuite and the two sync only once a night by CSV export, so it oversold about 400 orders last December and its ops team keys orders into NetSuite by hand. Larkspur wants NetSuite inventory changes (totalled across three warehouses) to reach Shopify within five minutes and every Shopify order to create a NetSuite sales order within ten minutes, with Slack alerts for failures, within a CFO-approved budget of up to $60,000 for year one. The holiday rush exposed the problem, and go-live is February fifteenth so that oversold orders stay under twenty during the spring sale starting March first.",
+  "requirements": [
+    {
+      "id": "R-SYS-1",
+      "type": "functional",
+      "topic": "systems",
+      "statement": "When an inventory quantity changes in NetSuite, the system shall update the corresponding inventory quantity in Shopify.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given a SKU's inventory quantity is changed in NetSuite, when the sync processes the change, then the Shopify quantity for that SKU equals the NetSuite total quantity without relying on the nightly CSV export."
+      ],
+      "source": {
+        "quote": "Inventory changes in NetSuite should show up in Shopify within five minutes.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:00:57",
+        "call_number": 1
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-SLA-1",
+      "type": "non_functional",
+      "topic": "latency_sla",
+      "statement": "When an inventory change is saved in NetSuite, the system shall make the new quantity visible in Shopify within five minutes.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given an inventory change is saved in NetSuite at time T, then the updated quantity is visible in Shopify no later than T + 5 minutes."
+      ],
+      "source": {
+        "quote": "Inventory changes in NetSuite should show up in Shopify within five minutes.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:00:57",
+        "call_number": 1
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-SYS-2",
+      "type": "functional",
+      "topic": "systems",
+      "statement": "When a new order is placed in Shopify, the system shall automatically create a corresponding sales order in NetSuite.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given a new order is placed in Shopify, then a matching sales order exists in NetSuite with no manual keying by the ops team."
+      ],
+      "source": {
+        "quote": "And every new Shopify order has to create a sales order in NetSuite automatically.",
+        "speaker": "Sam Okafor",
+        "timestamp": "00:01:10",
+        "call_number": 1
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-VOL-1",
+      "type": "non_functional",
+      "topic": "volume",
+      "statement": "The system shall process a normal-day volume of about 2,500 Shopify orders per day.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given 2,500 Shopify orders are placed in one day, then 2,500 corresponding NetSuite sales orders are created that day, each within 10 minutes, and the 5-minute inventory sync target is still met."
+      ],
+      "source": {
+        "quote": "Shopify alone is about two thousand five hundred orders on a normal day.",
+        "speaker": "Sam Okafor",
+        "timestamp": "00:00:47",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-VOL-2",
+      "type": "non_functional",
+      "topic": "volume",
+      "statement": "The system shall process a peak-day volume of about 8,000 Shopify orders per day.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given 8,000 Shopify orders are placed in one day, then 8,000 corresponding NetSuite sales orders are created that day, each within 10 minutes, and the 5-minute inventory sync target is still met."
+      ],
+      "source": {
+        "quote": "Peak days are more like eight thousand, Black Friday was close to that.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:01:31",
+        "call_number": 1
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-SYS-3",
+      "type": "functional",
+      "topic": "systems",
+      "statement": "When ShipStation records a tracking number for an order, the system shall send that tracking number to the matching Shopify order so the customer receives the shipping email.",
+      "priority": "could",
+      "acceptance_criteria": [
+        "Given ShipStation assigns a tracking number to an order, then the matching Shopify order shows that tracking number and Shopify sends the customer its shipping email."
+      ],
+      "source": {
+        "quote": "Tracking numbers need to flow back to Shopify so customers get the shipping email.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:01:57",
+        "call_number": 1
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-SEC-1",
+      "type": "non_functional",
+      "topic": "auth_security",
+      "statement": "The system shall authenticate to NetSuite using token-based authentication and shall not use shared passwords.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given the integration's NetSuite connection configuration, then it uses token-based authentication credentials and contains no username/password credential."
+      ],
+      "source": {
+        "quote": "We'd want the same, no shared passwords.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:02:27",
+        "call_number": 1
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-CMP-1",
+      "type": "non_functional",
+      "topic": "compliance",
+      "statement": "The system shall pass customer addresses only in transit and shall not write them to disk or logs anywhere outside NetSuite and Shopify.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given orders have been processed by the integration, when all integration-owned disks, datastores, queues and logs are inspected, then zero customer addresses are found.",
+        "Given an order with a customer address, when it is synced, then the address reaches NetSuite from Shopify in transit only."
+      ],
+      "source": {
+        "quote": "Legal confirmed: addresses can pass through in transit, but nothing can be written to disk or logs outside NetSuite and Shopify.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:01:36",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-ERR-1",
+      "type": "functional",
+      "topic": "error_handling",
+      "statement": "When a Shopify order still fails to create a sales order in NetSuite after the retries, the system shall send a Slack message to the ops-alerts channel and shall not use email for this alert.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given NetSuite rejects creation of a sales order for a Shopify order on all retries, then a Slack message identifying that Shopify order is posted to the ops-alerts channel.",
+        "Given such a failure, then no email alert is sent."
+      ],
+      "source": {
+        "quote": "For failed orders, send a Slack message to the ops-alerts channel, not email.",
+        "speaker": "Sam Okafor",
+        "timestamp": "00:01:16",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-RPT-1",
+      "type": "functional",
+      "topic": "reporting",
+      "statement": "The system shall not include a sync-health dashboard in phase one; Slack alerts serve as the phase-one monitoring.",
+      "priority": "wont",
+      "acceptance_criteria": [
+        "Given the phase-one delivery, then it contains no sync-health dashboard and failed-order alerts are delivered to the ops-alerts Slack channel."
+      ],
+      "source": {
+        "quote": "Skip it. The Slack alerts are enough for phase one.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:02:17",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-SYS-4",
+      "type": "functional",
+      "topic": "systems",
+      "statement": "When a wholesale order arrives by EDI from one of the two wholesale partners, the system shall create a sales order in NetSuite (phase two, not part of the March go-live).",
+      "priority": "wont",
+      "acceptance_criteria": [
+        "Given the phase-one delivery, then no EDI order flow is included; EDI orders from the two wholesale partners are deferred to phase two."
+      ],
+      "source": {
+        "quote": "They come in by EDI from our two big wholesale partners.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:00:24",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-DAT-1",
+      "type": "functional",
+      "topic": "data",
+      "statement": "The system shall match items between NetSuite and Shopify by SKU.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given a product with SKU X in NetSuite, when inventory or an order is synced, then it is matched to the Shopify product with the identical SKU X."
+      ],
+      "source": {
+        "quote": "Every product has the same SKU in both systems.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:00:58",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-DAT-2",
+      "type": "functional",
+      "topic": "data",
+      "statement": "When inventory is synced to Shopify, the system shall set the Shopify quantity to the total of the SKU's quantities across all three NetSuite warehouses.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given a SKU has quantities in each of the three NetSuite warehouses, when the sync runs, then Shopify shows one quantity equal to the sum of the three."
+      ],
+      "source": {
+        "quote": "Shopify should show the total across all three.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:01:07",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-ERR-2",
+      "type": "functional",
+      "topic": "error_handling",
+      "statement": "When creation of a NetSuite sales order for a Shopify order fails, the system shall retry the creation three times before alerting.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given NetSuite rejects a sales order creation, then the system makes exactly three retry attempts before posting the Slack alert.",
+        "Given a retry succeeds, then no Slack alert is posted."
+      ],
+      "source": {
+        "quote": "Retry three times first.",
+        "speaker": "Sam Okafor",
+        "timestamp": "00:01:16",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-ERR-3",
+      "type": "non_functional",
+      "topic": "error_handling",
+      "statement": "When a Shopify order still fails to create in NetSuite after the retries, the system shall make the failure visible in the ops-alerts Slack channel within fifteen minutes.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given a Shopify order's first NetSuite creation attempt fails at time T and all three retries fail, then the Slack alert appears in ops-alerts no later than T + 15 minutes."
+      ],
+      "source": {
+        "quote": "And if it still fails after the retries, it has to be visible within fifteen minutes.",
+        "speaker": "Sam Okafor",
+        "timestamp": "00:01:27",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-OTH-1",
+      "type": "non_functional",
+      "topic": "other",
+      "statement": "The system shall keep oversold orders during the spring sale to fewer than twenty.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given the spring sale starting March first, when oversold orders are counted for the sale period, then the count is fewer than 20."
+      ],
+      "source": {
+        "quote": "Success for us is fewer than twenty oversold orders during the spring sale.",
+        "speaker": "Priya Nair",
+        "timestamp": "00:01:58",
+        "call_number": 2
+      },
+      "status": "agreed"
+    },
+    {
+      "id": "R-SLA-2",
+      "type": "non_functional",
+      "topic": "latency_sla",
+      "statement": "When a new order is placed in Shopify, the system shall create the corresponding sales order in NetSuite within ten minutes.",
+      "priority": "must",
+      "acceptance_criteria": [
+        "Given a Shopify order is placed at time T and NetSuite accepts it, then the matching NetSuite sales order exists no later than T + 10 minutes."
+      ],
+      "source": {
+        "quote": "Orders should land in NetSuite within ten minutes too.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:02:07",
+        "call_number": 2
+      },
+      "status": "agreed"
+    }
+  ],
+  "constraints": [
+    {
+      "id": "C-1",
+      "category": "timeline",
+      "statement": "Go-live is February fifteenth, giving two weeks of buffer before the spring sale starting March first.",
+      "source": {
+        "quote": "On the timeline, go-live is February fifteenth, so we have two weeks of buffer before the March first sale.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:01:48",
+        "call_number": 2
+      }
+    },
+    {
+      "id": "C-2",
+      "category": "organizational",
+      "statement": "Dana Ruiz gives technical sign-off; the CFO approves the spend.",
+      "source": {
+        "quote": "I do the technical sign-off; the CFO approves the spend.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:03:19",
+        "call_number": 1
+      }
+    },
+    {
+      "id": "C-3",
+      "category": "other",
+      "statement": "Phase one must-haves are limited to inventory sync and order creation; ShipStation tracking sync is nice to have for phase one.",
+      "source": {
+        "quote": "Inventory and orders are the must-haves.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:02:14",
+        "call_number": 1
+      }
+    },
+    {
+      "id": "C-4",
+      "category": "budget",
+      "statement": "The CFO approved up to $60,000 for year one, covering software and services together.",
+      "source": {
+        "quote": "The CFO approved up to sixty thousand dollars for year one, software and services together.",
+        "speaker": "Priya Nair",
+        "timestamp": "00:00:12",
+        "call_number": 2
+      }
+    },
+    {
+      "id": "C-5",
+      "category": "other",
+      "statement": "Wholesale EDI order integration is out of scope for March and deferred to phase two.",
+      "source": {
+        "quote": "Wholesale EDI is phase two.",
+        "speaker": "Dana Ruiz",
+        "timestamp": "00:00:39",
+        "call_number": 2
+      }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A-1",
+      "statement": "'February fifteenth' and 'March first' refer to 2027, the first such dates after the call dates in December 2026.",
+      "risk_if_wrong": "The delivery plan and testing window would be scheduled against the wrong deadline."
+    },
+    {
+      "id": "A-2",
+      "statement": "The five-minute target is measured from when the change is saved in NetSuite to when it is visible in Shopify.",
+      "risk_if_wrong": "The architecture (polling vs. event-driven) could miss the target if it is measured differently."
+    },
+    {
+      "id": "A-5",
+      "statement": "The 8,000 peak-day figure counts Shopify orders only and excludes wholesale EDI orders.",
+      "risk_if_wrong": "Peak capacity could be oversized if the figure included wholesale orders, or undersized if Shopify peaks are higher than stated."
+    },
+    {
+      "id": "A-6",
+      "statement": "The Shopify quantity is the sum of the available quantity of all three NetSuite warehouses (not on-hand including committed stock).",
+      "risk_if_wrong": "Using the wrong NetSuite quantity field could cause oversells and miss the fewer-than-20 oversold target."
+    },
+    {
+      "id": "A-7",
+      "statement": "The ten-minute order target and fifteen-minute failure-visibility target are measured from when the order is placed in Shopify.",
+      "risk_if_wrong": "Retry spacing and polling intervals could be tuned against the wrong starting point."
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q-3",
+      "question": "Which sales order fields must be mapped from Shopify to NetSuite (line items, pricing, taxes, discounts, customer record, shipping method) and which NetSuite quantity field (available vs. on hand) should be totalled?",
+      "why_it_matters": "SKU matching and warehouse totalling are settled, but order field mappings were not discussed and are needed to build order creation.",
+      "topic": "data"
+    },
+    {
+      "id": "Q-4",
+      "question": "What are the peak hourly Shopify order rate and the daily volume of NetSuite inventory changes, and does the 8,000 peak-day figure include wholesale EDI orders?",
+      "why_it_matters": "Only daily order counts were given; throughput sizing for the 5- and 10-minute targets depends on burst rates and inventory change volume.",
+      "topic": "volume"
+    },
+    {
+      "id": "Q-5",
+      "question": "Is there an uptime/availability expectation for the integration, especially during the spring sale?",
+      "why_it_matters": "Latency targets are set for inventory (5 minutes) and orders (10 minutes), but no availability target was given.",
+      "topic": "latency_sla"
+    },
+    {
+      "id": "Q-6",
+      "question": "How should the integration authenticate to Shopify, ShipStation and Slack, and who will provision the NetSuite tokens?",
+      "why_it_matters": "Only the NetSuite authentication method was specified.",
+      "topic": "auth_security"
+    },
+    {
+      "id": "Q-10",
+      "question": "How will oversold orders be counted for the success target, and over what dates does the spring sale run?",
+      "why_it_matters": "The fewer-than-20 oversold target needs an agreed measurement method and period to be verified at sign-off.",
+      "topic": "success_criteria"
+    }
+  ],
+  "conflicts": [
+    {
+      "description": "Sam first gave normal daily order volume as about 2,000, then corrected it to about 3,000 because of the wholesale channel.",
+      "sources": [
+        {
+          "quote": "On a normal day about two thousand orders.",
+          "speaker": "Sam Okafor",
+          "timestamp": "00:01:26",
+          "call_number": 1
+        },
+        {
+          "quote": "normal days are closer to three thousand now since we added the wholesale channel.",
+          "speaker": "Sam Okafor",
+          "timestamp": "00:01:40",
+          "call_number": 1
+        }
+      ]
+    },
+    {
+      "description": "Call 1 put normal daily volume at about 3,000 including wholesale; call 2 clarified that wholesale orders arrive by EDI, not Shopify, and that Shopify alone is about 2,500 per day. The newer figure (2,500) is used in R-VOL-1 and wholesale EDI is deferred to phase two.",
+      "sources": [
+        {
+          "quote": "normal days are closer to three thousand now since we added the wholesale channel.",
+          "speaker": "Sam Okafor",
+          "timestamp": "00:01:40",
+          "call_number": 1
+        },
+        {
+          "quote": "Shopify alone is about two thousand five hundred orders on a normal day.",
+          "speaker": "Sam Okafor",
+          "timestamp": "00:00:47",
+          "call_number": 2
+        }
+      ]
+    }
+  ],
+  "topic_coverage": {
+    "systems": {
+      "status": "covered",
+      "requirement_ids": [
+        "R-SYS-1",
+        "R-SYS-2",
+        "R-SYS-3",
+        "R-SYS-4"
+      ],
+      "note": "Shopify, NetSuite, ShipStation and Slack are in scope for phase one; wholesale EDI to NetSuite is phase two."
+    },
+    "data": {
+      "status": "partial",
+      "requirement_ids": [
+        "R-DAT-1",
+        "R-DAT-2",
+        "R-CMP-1"
+      ],
+      "note": "Items match on SKU and Shopify shows the total across three NetSuite warehouses; sales order field mappings are not yet defined."
+    },
+    "volume": {
+      "status": "partial",
+      "requirement_ids": [
+        "R-VOL-1",
+        "R-VOL-2"
+      ],
+      "note": "Shopify volume is about 2,500 orders on a normal day and 8,000 at peak; hourly peaks and inventory change volume are unknown."
+    },
+    "latency_sla": {
+      "status": "partial",
+      "requirement_ids": [
+        "R-SLA-1",
+        "R-SLA-2",
+        "R-ERR-3"
+      ],
+      "note": "Inventory has a 5-minute target, orders a 10-minute target and failure alerts a 15-minute target; no uptime target was given."
+    },
+    "auth_security": {
+      "status": "partial",
+      "requirement_ids": [
+        "R-SEC-1"
+      ],
+      "note": "NetSuite token-based authentication is required; Shopify, ShipStation and Slack authentication were not discussed."
+    },
+    "error_handling": {
+      "status": "covered",
+      "requirement_ids": [
+        "R-ERR-1",
+        "R-ERR-2",
+        "R-ERR-3"
+      ],
+      "note": "Failed orders are retried three times, then a Slack alert goes to ops-alerts within fifteen minutes; no email."
+    },
+    "compliance": {
+      "status": "covered",
+      "requirement_ids": [
+        "R-CMP-1"
+      ],
+      "note": "Legal confirmed that addresses may pass through in transit but must not be written to disk or logs outside NetSuite and Shopify."
+    },
+    "budget": {
+      "status": "covered",
+      "requirement_ids": [],
+      "note": "The CFO approved up to $60,000 for year one, covering software and services (C-4)."
+    },
+    "timeline": {
+      "status": "covered",
+      "requirement_ids": [],
+      "note": "Go-live is February fifteenth, two weeks before the March first spring sale (C-1, year assumed in A-1)."
+    },
+    "success_criteria": {
+      "status": "covered",
+      "requirement_ids": [
+        "R-OTH-1",
+        "R-SLA-1",
+        "R-SLA-2"
+      ],
+      "note": "Success means fewer than 20 oversold orders during the spring sale; the counting method and sale period are still open (Q-10)."
+    }
+  }
+}

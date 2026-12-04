@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-04
+
+First public release. Alpha.
+
+### Added
+
+- Requirements record format, JSON Schema v2 (`schema/requirements.schema.json`), including `call_number` on every quote and `call.calls_merged` for multi-call merges.
+- Extraction prompt (`prompts/extract.md`) with EARS statements, MoSCoW priorities, testable acceptance criteria and a merge mode.
+- TypeScript engine (`engine/`): extract with Claude (structured outputs, bring your own key), deterministic checks, one retry with the failures, multi-call merge, Markdown renderer.
+- CLI: `call-to-spec run | check | render`; default model `claude-opus-5-5`, overridable with `--model` or `CTS_MODEL`.
+- Static web app (`web/`): precomputed samples without a key; your own calls with your key, called from the browser; quote highlighting; JSON/Markdown export.
+- Stateless API for Cloudflare Workers (`api/`): `/v1/run`, `/v1/check`, `/v1/render`, `/v1/schema`, and GitHub helpers `/v1/github/inbox`, `/v1/github/pr`, `/v1/github/archive`.
+- Python reference implementation (`python/`) with byte-for-byte parity tests against the TypeScript engine.
+- Three fictional, staged sample calls and their precomputed runs (`samples/`).
+- Offline test suite: parity, sample runs, CLI end to end against a local fake of the Anthropic API, API contract tests in-process.
+
+[Unreleased]: https://github.com/OWNER/REPO/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/OWNER/REPO/releases/tag/v0.1.0

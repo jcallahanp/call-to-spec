@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Node (typecheck, tests, builds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Engine tests (checks, parity with Python, sample runs, CLI end to end)
+        run: npm test -w call-to-spec
+      - name: API contract tests (in-process)
+        run: npm test -w call-to-spec-api
+      - name: Build engine
+        run: npm run build -w call-to-spec
+      - name: Build web app
+        run: npm run build -w call-to-spec-web
+      - name: Build API (wrangler dry run, no account needed)
+        run: npm run build -w call-to-spec-api
+        env:
+          WRANGLER_SEND_METRICS: "false"
+
+  python:
+    name: Python reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: python/requirements.txt
+      - name: Install
+        run: pip install -r python/requirements.txt
+      - name: Tests (checks, sample runs, parity data is current)
+        working-directory: python
+        run: pytest -q

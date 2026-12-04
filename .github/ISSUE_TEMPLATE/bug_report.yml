@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do **not** paste API keys, tokens, or real customer transcripts. Security problems: use the Security tab > "Report a vulnerability" instead of an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands. If possible, reproduce with one of the files in `samples/`.
+      placeholder: |
+        npm ci
+        npm run cli -- check samples/runs/larkspur-1/requirements.json samples/staged-call-01.txt
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Error messages, `checks.json` failures, exit code. Remove anything sensitive.
+      render: text
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options: [CLI, Web app, API (Worker), Python reference, Docs, Other]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: call-to-spec version or commit, `node --version`, OS, model id if relevant.
+    validations:
+      required: true

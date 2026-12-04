@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>call-to-spec · discovery call → checked spec</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>call-to-spec</h1>
+    <p class="tag">Discovery call in, checked requirements spec out. <strong>The transcript is evidence. The spec is the contract.</strong></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card controls">
+    <div class="mode">
+      <button class="seg on" data-mode="sample">Run a sample</button>
+      <button class="seg" data-mode="own">Use your own call</button>
+    </div>
+
+    <div id="sample-pane">
+      <label for="sample">Staged call (fictional companies)</label>
+      <div class="row">
+        <select id="sample"></select>
+        <button id="load-sample" class="primary">Show result</button>
+      </div>
+      <p class="hint">Precomputed with claude-opus-5-5. No key needed.</p>
+    </div>
+
+    <div id="own-pane" hidden>
+      <p class="hint">Paste one transcript per call, oldest first. Lines need timestamps like <code>[00:01:22] Name: text</code>. Later calls are merged into one spec.</p>
+      <div id="calls"></div>
+      <button id="add-call" class="ghost">+ Add a follow-up call</button>
+      <label for="key">Your Anthropic API key</label>
+      <input id="key" type="password" autocomplete="off" placeholder="Paste your Anthropic API key">
+      <p class="hint">Sent only from your browser straight to Anthropic. Not stored, not sent anywhere else. Billed to your account: roughly $0.10-$0.50 per call (estimate).</p>
+      <label for="model">Model</label>
+      <input id="model" type="text" autocomplete="off" value="claude-opus-5-5">
+      <button id="run" class="primary">Build the spec</button>
+    </div>
+    <pre id="progress" hidden></pre>
+  </section>
+
+  <section id="result" hidden>
+    <div class="stats" id="stats"></div>
+    <div class="split">
+      <div class="card spec">
+        <nav class="tabs">
+          <button class="tab on" data-tab="reqs">Requirements</button>
+          <button class="tab" data-tab="questions">Open questions</button>
+          <button class="tab" data-tab="conflicts">Conflicts</button>
+          <button class="tab" data-tab="checks">Checks</button>
+          <button class="tab" data-tab="export">Export</button>
+        </nav>
+        <div id="tab-body"></div>
+      </div>
+      <div class="card evidence">
+        <h2>Evidence <span class="hint">tap a requirement to see its quote</span></h2>
+        <div id="transcripts"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card why">
+    <h2>Why not just give Claude the transcript?</h2>
+    <ol>
+      <li><b>Approval gate.</b> The spec holds only what the customer agreed. The build starts after they approve it.</li>
+      <li><b>Gap detection.</b> Required topics with no answer become follow-up questions. A transcript can't show what you forgot to ask.</li>
+      <li><b>Multi-call merge.</b> Later calls update the same spec and flag contradictions.</li>
+      <li><b>Checked, not trusted.</b> Every requirement cites an exact quote; code verifies the quote is in the call.</li>
+    </ol>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  Open source, bring your own key, no security guarantees. Samples are fictional, staged calls.
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

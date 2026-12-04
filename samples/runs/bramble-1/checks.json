@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "attempts": [
+    {
+      "call": 1,
+      "attempt": 1,
+      "seconds": 53.5,
+      "failures": []
+    }
+  ]
+}

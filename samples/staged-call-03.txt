@@ -1,0 +1,19 @@
+# STAGED CALL (fictional company, written for the demo; not a real customer). HELD OUT: not used to tune the prompt.
+# Customer: Bramble Health Clinics (fictional, 14 outpatient clinics). Date: 2026-12-10. Call 1.
+# Participants: Marcus Lee (VP Operations, Bramble), Ana Torres (Integration Engineer, Bramble), Alex Rivera (Solutions Engineer, vendor)
+
+[00:00:03] Alex Rivera: Thanks for joining. What prompted the call?
+[00:00:08] Marcus Lee: Patients book through our website scheduler, Calendly, but the appointment then has to be retyped into our practice system, athenahealth.
+[00:00:21] Marcus Lee: Front-desk staff spend about two hours a day per clinic on that, across fourteen clinics.
+[00:00:31] Ana Torres: We want new Calendly bookings created in athenahealth automatically, and cancellations too.
+[00:00:40] Alex Rivera: How fast does it need to be?
+[00:00:43] Marcus Lee: Before the patient walks in. Realistically within one minute of booking, because same-day slots are common.
+[00:00:54] Ana Torres: Volume is around nine hundred bookings a day across all clinics.
+[00:01:02] Ana Torres: athenahealth uses OAuth for its API. We already have a developer account.
+[00:01:10] Marcus Lee: This is patient data, so it has to be HIPAA compliant, and we'll need a BAA with any vendor that touches it.
+[00:01:20] Alex Rivera: What if athenahealth is down?
+[00:01:24] Ana Torres: Hold the bookings and replay them when it's back. We can't lose a single appointment.
+[00:01:33] Marcus Lee: We'd like to start with two pilot clinics in January, then roll out to all fourteen.
+[00:01:42] Alex Rivera: Any reporting needs?
+[00:01:45] Marcus Lee: A weekly count of synced and failed bookings per clinic, emailed to me.
+[00:01:53] Alex Rivera: I'll put this into a spec and follow up with questions.

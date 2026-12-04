@@ -1,0 +1,16 @@
+{
+  "model": "claude-opus-5-5",
+  "backend": "api",
+  "calls": [
+    "samples/staged-call-01.txt"
+  ],
+  "passed": true,
+  "attempts": [
+    {
+      "call": 1,
+      "attempt": 1,
+      "seconds": 67.6,
+      "failures": []
+    }
+  ]
+}

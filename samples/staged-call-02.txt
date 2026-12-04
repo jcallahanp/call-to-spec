@@ -1,0 +1,21 @@
+# STAGED CALL (fictional company, written for the demo; not a real customer)
+# Customer: Larkspur Home Goods (fictional). Date: 2026-12-09. Call 2 (follow-up to call 1).
+# Participants: Dana Ruiz (Director of IT, Larkspur), Sam Okafor (Ops Manager, Larkspur), Priya Nair (Finance Lead, Larkspur), Alex Rivera (Solutions Engineer, vendor)
+
+[00:00:04] Alex Rivera: Thanks for coming back. I sent eleven questions; let's go through them.
+[00:00:12] Priya Nair: I'll take budget. The CFO approved up to sixty thousand dollars for year one, software and services together.
+[00:00:24] Dana Ruiz: On wholesale, those orders don't come through Shopify. They come in by EDI from our two big wholesale partners.
+[00:00:35] Alex Rivera: So EDI orders also need to reach NetSuite?
+[00:00:39] Dana Ruiz: Yes, but not for March. Wholesale EDI is phase two.
+[00:00:47] Sam Okafor: And that changes my volume number. Shopify alone is about two thousand five hundred orders on a normal day.
+[00:00:58] Dana Ruiz: We match items on SKU. Every product has the same SKU in both systems.
+[00:01:07] Dana Ruiz: We have three warehouses in NetSuite, but Shopify should show the total across all three.
+[00:01:16] Sam Okafor: For failed orders, send a Slack message to the ops-alerts channel, not email. Retry three times first.
+[00:01:27] Sam Okafor: And if it still fails after the retries, it has to be visible within fifteen minutes.
+[00:01:36] Dana Ruiz: Legal confirmed: addresses can pass through in transit, but nothing can be written to disk or logs outside NetSuite and Shopify.
+[00:01:48] Dana Ruiz: On the timeline, go-live is February fifteenth, so we have two weeks of buffer before the March first sale.
+[00:01:58] Priya Nair: Success for us is fewer than twenty oversold orders during the spring sale.
+[00:02:07] Dana Ruiz: Orders should land in NetSuite within ten minutes too.
+[00:02:14] Alex Rivera: And the dashboard?
+[00:02:17] Dana Ruiz: Skip it. The Slack alerts are enough for phase one.
+[00:02:24] Alex Rivera: Great. I'll update the spec and send it for approval.

@@ -1,0 +1,27 @@
+{
+  "name": "call-to-spec-repo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Discovery-call transcript in, checked requirements spec out. Bring your own Anthropic key.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "engine",
+    "web",
+    "api"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "gen": "npm run gen -w call-to-spec",
+    "cli": "npm run -s gen && tsx engine/src/cli.ts",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test -w call-to-spec && npm test -w call-to-spec-api",
+    "build": "npm run build --workspaces",
+    "web": "npm run dev -w call-to-spec-web"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}

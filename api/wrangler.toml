@@ -1,0 +1,12 @@
+# Cloudflare Worker for the call-to-spec API. Deploy your own: `npm run deploy -w call-to-spec-api`
+# (or `npx wrangler deploy` inside api/). See docs/self-hosting.md.
+name = "call-to-spec-api"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# Stateless, bring-your-own-key: no bindings, no storage.
+# Observability is off so request bodies and keys are never written to Workers logs.
+[observability]
+enabled = false

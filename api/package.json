@@ -1,0 +1,21 @@
+{
+  "name": "call-to-spec-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run gen -w call-to-spec && wrangler dev",
+    "deploy": "npm run gen -w call-to-spec && wrangler deploy",
+    "build": "npm run gen -w call-to-spec && wrangler deploy --dry-run --outdir dist",
+    "typecheck": "npm run gen -w call-to-spec && tsc -p . --noEmit",
+    "test": "npm run gen -w call-to-spec && node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "call-to-spec": "0.1.0"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "wrangler": "4.162.0"
+  }
+}

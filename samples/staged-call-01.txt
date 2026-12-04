@@ -1,0 +1,32 @@
+# STAGED CALL (fictional company, written for the demo; not a real customer)
+# Customer: Larkspur Home Goods (fictional mid-size retailer). Date: 2026-12-02. Call 1.
+# Participants: Dana Ruiz (Director of IT, Larkspur), Sam Okafor (Ops Manager, Larkspur), Alex Rivera (Solutions Engineer, vendor)
+
+[00:00:05] Alex Rivera: Thanks for making time, Dana, Sam. How was the holiday rush?
+[00:00:11] Dana Ruiz: Brutal, honestly. That's partly why we're here.
+[00:00:20] Alex Rivera: Let's start there. What's breaking?
+[00:00:26] Dana Ruiz: Our online orders land in Shopify, but inventory lives in NetSuite, and the two only sync once a night with a CSV export.
+[00:00:41] Sam Okafor: So during the day we sell things we don't have. Last December we oversold about four hundred orders.
+[00:00:52] Alex Rivera: What would good look like?
+[00:00:57] Dana Ruiz: Inventory changes in NetSuite should show up in Shopify within five minutes. That's the number our CFO signed off on.
+[00:01:10] Sam Okafor: And every new Shopify order has to create a sales order in NetSuite automatically. Right now my team keys them in by hand.
+[00:01:22] Alex Rivera: How many orders a day are we talking?
+[00:01:26] Sam Okafor: On a normal day about two thousand orders.
+[00:01:31] Dana Ruiz: Peak days are more like eight thousand, Black Friday was close to that.
+[00:01:40] Sam Okafor: Actually, let me correct myself, normal days are closer to three thousand now since we added the wholesale channel.
+[00:01:52] Alex Rivera: Got it. Any other systems in the picture?
+[00:01:57] Dana Ruiz: Our warehouse uses ShipStation. Tracking numbers need to flow back to Shopify so customers get the shipping email.
+[00:02:10] Alex Rivera: Is that as urgent as the inventory piece?
+[00:02:14] Dana Ruiz: Nice to have for phase one. Inventory and orders are the must-haves.
+[00:02:22] Alex Rivera: On security, how do you connect to NetSuite today?
+[00:02:27] Dana Ruiz: We use token-based authentication for the CSV job. We'd want the same, no shared passwords.
+[00:02:38] Sam Okafor: And customer addresses can't be stored anywhere outside our systems. Legal was very clear about that.
+[00:02:48] Alex Rivera: Understood. What should happen if an order fails to create in NetSuite?
+[00:02:54] Sam Okafor: Someone on my team needs to know. I'm not sure how, email maybe. We haven't thought about it.
+[00:03:05] Alex Rivera: Timeline?
+[00:03:08] Dana Ruiz: We need this live before the spring sale, which starts March first.
+[00:03:15] Alex Rivera: And who signs off on the solution?
+[00:03:19] Dana Ruiz: I do the technical sign-off; the CFO approves the spend.
+[00:03:26] Alex Rivera: I could also add a dashboard showing sync health.
+[00:03:31] Dana Ruiz: Maybe. Let's see the core first.
+[00:03:36] Alex Rivera: Great. I'll send a summary and a few follow-up questions.
