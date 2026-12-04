@@ -90,3 +90,27 @@ test("github/archive only accepts inbox/<customer>/call-<n>.txt paths", async ()
   const r = await post("/v1/github/archive", { repo: "acme/specs", files: ["../etc/passwd"] }, { "x-github-token": "gh-test" });
   assert.equal(r.status, 400);
 });
+
+test("GET / reports the engine version", async () => {
+  const pkg = JSON.parse(readFileSync(new URL("engine/package.json", root), "utf8"));
+  assert.equal(((await (await call("/")).json()) as any).version, pkg.version);
+});
+test("rejects a body over the size limit before parsing", async () => {
+  const r = await call("/v1/check", { method: "POST", headers: { "content-type": "application/json", "content-length": "5000000" }, body: "{}" });
+  assert.equal(r.status, 413);
+});
+test("render refuses a record that fails the schema, with the failures", async () => {
+  const b = structuredClone(rec); b.requirements[0].priority = "critical";
+  const r = await post("/v1/render", { record: b });
+  const j: any = await r.json();
+  assert.equal(r.status, 400);
+  assert.match(j.failures[0], /^schema: requirements\/0\/priority/);
+});
+test("github endpoints reject bad repo, branch and base names", async () => {
+  const h = { "x-github-token": "gh-test" };
+  const files = { "SPEC.md": "x" };
+  for (const repo of ["../x", "a/..", "a/b/c", "a"]) assert.equal((await post("/v1/github/inbox", { repo }, h)).status, 400, repo);
+  assert.equal((await post("/v1/github/pr", { repo: "a/b", branch: "x/../y", title: "t", files }, h)).status, 400);
+  assert.equal((await post("/v1/github/pr", { repo: "a/b", branch: "ok", base: "main..x", title: "t", files }, h)).status, 400);
+  assert.equal((await post("/v1/github/pr", { repo: "a/b", branch: "ok", title: "t", files: { "../evil": "x" } }, h)).status, 400);
+});

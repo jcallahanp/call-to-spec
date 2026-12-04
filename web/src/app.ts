@@ -1,6 +1,4 @@
-import { run } from "../../engine/src/pipeline.js";
-import { specMd, questionsMd } from "../../engine/src/render.js";
-import type { RecordV2 } from "../../engine/src/types.js";
+import { DEFAULT_MODEL, check, questionsMd, run, specMd, type RecordV2 } from "call-to-spec";
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
