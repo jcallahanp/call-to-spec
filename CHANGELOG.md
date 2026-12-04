@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Optional automatic call recording in the API ([docs/calls.md](docs/calls.md)): Twilio bridge and inbound calls with a recording notice, two-channel recording, Deepgram per-channel transcripts, merge of all calls of a customer, private R2/KV storage, signed review page with Approve, a signed calls index (`GET /calls`) with a Call box, dial-out from the owner's phone via a keypad menu (STIR/SHAKEN-checked), US-only outbound rules and an hourly limit, optional email or push notice.
 
+- Build kick-off: approving a review opens a pull request with a de-identified `BUILD-INSTRUCTIONS.md` in a builds repo (directly, or through an orchestrator via `APPROVAL_WEBHOOK_URL` and `POST /v1/github/pr {review_id}` in owner mode); privacy gate fails closed; example workflow that writes `BUILD-PLAN.md` with the Claude Code GitHub Action ([docs/calls.md](docs/calls.md#build-kick-off)).
+
 ### Removed
 
 - `/v1/github/inbox` and `/v1/github/archive`: GitHub holds code and instructions, never call transcripts. `/v1/github/pr` stays.

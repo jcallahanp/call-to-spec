@@ -20,11 +20,13 @@ export interface Env {
   REVIEW_SECRET?: string; PUBLIC_URL?: string;
   RECORDING_WEBHOOK_URL?: string; RECORDING_WEBHOOK_AUTH?: string;
   MAILER?: Mailer; NOTIFY_EMAIL_TO?: string; NOTIFY_EMAIL_FROM?: string; NTFY_URL?: string; NTFY_TOKEN?: string;
+  // Build kick-off (build.ts): approval -> orchestrator (APPROVAL_WEBHOOK_URL) or straight to a PR in BUILDS_REPO.
+  APPROVAL_WEBHOOK_URL?: string; APPROVAL_WEBHOOK_AUTH?: string; BUILDS_REPO?: string; BUILDS_GITHUB_TOKEN?: string; BUILDS_BASE?: string;
 }
 export interface Ctx { waitUntil(p: Promise<unknown>): void }
 
 export class CallsError extends Error { constructor(public status: number, message: string) { super(message); } }
-const need = (cond: unknown, what: string): void => { if (!cond) throw new CallsError(501, `not configured: ${what}`); };
+export const need = (cond: unknown, what: string): void => { if (!cond) throw new CallsError(501, `not configured: ${what}`); };
 
 export const RECORDING_TTL_DAYS = 90;
 const MAX_CALLS = 6;
@@ -35,7 +37,7 @@ const SID = (p: string) => new RegExp(`^${p}[0-9a-f]{32}$`);
 const enc = new TextEncoder();
 const b64 = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const b64url = (buf: ArrayBuffer) => b64(buf).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-async function hmac(alg: "SHA-1" | "SHA-256", key: string, msg: string): Promise<ArrayBuffer> {
+export async function hmac(alg: "SHA-1" | "SHA-256", key: string, msg: string): Promise<ArrayBuffer> {
   const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: alg }, false, ["sign"]);
   return crypto.subtle.sign("HMAC", k, enc.encode(msg));
 }
@@ -386,7 +388,8 @@ export async function callsIndex(req: Request, env: Env): Promise<Response> {
     rows.push({ at: rv.created_at, html: `<li><a href="${h(link)}"><b>${h(rv.customer_name)}</b> <span class="m">${h(rv.customer)}</span></a>` +
       `<div class="m">${h(String(rv.created_at).slice(0, 16).replace("T", " "))} UTC · call ${rv.call_sids.length} · ${dur} · ` +
       `${rv.passed ? '<span class="ok">passed</span>' : '<span class="bad">needs review</span>'} · ${(rec.requirements ?? []).length} req · ` +
-      `${(rec.open_questions ?? []).length} questions${rv.approved_at ? " · approved" : ""}</div></li>` });
+      `${(rec.open_questions ?? []).length} questions${rv.approved_at ? " · approved" : ""}</div>` +
+      (rv.build?.url ? `<div class="m">Build: <a class="u" href="${h(rv.build.url)}">PR #${h(rv.build.number)}</a> <span>${h(rv.build.branch)}</span></div>` : "") + `</li>` });
   }
   rows.sort((a, b) => b.at.localeCompare(a.at));
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -395,7 +398,7 @@ export async function callsIndex(req: Request, env: Env): Promise<Response> {
 @media (prefers-color-scheme:dark){:root{--bg:#141414;--fg:#eee;--mut:#aaa;--line:#333}}
 body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:16px}
 ul{list-style:none;padding:0}li{border-top:1px solid var(--line);padding:10px 0}a{color:inherit;text-decoration:none}
-.m{color:var(--mut);font-size:14px}.ok{color:#2a7a2a}.bad{color:#b3261e}.b{font-weight:600}
+.m{color:var(--mut);font-size:14px}.ok{color:#2a7a2a}.bad{color:#b3261e}.b{font-weight:600}a.u{text-decoration:underline}
 .call{display:flex;gap:8px}.call input{flex:1;min-width:0;font-size:18px;padding:10px}.call button{font-size:18px;padding:10px 18px}</style></head><body>
 <h1>Calls</h1>${banner}${env.TWILIO_NUMBER && env.OWNER_PHONE ? `<form method="post" action="/calls?sig=${h(sig)}" class="call">
 <input name="to" type="tel" inputmode="tel" autocomplete="off" placeholder="Number to call, e.g. 919 555 0123" required maxlength="30">
@@ -466,14 +469,14 @@ function markQuotes(line: string, quotes: string[]): string {
   return out;
 }
 
-export async function reviewPage(req: Request, env: Env, id: string): Promise<Response> {
+export async function reviewPage(req: Request, env: Env, id: string, onApproved?: (id: string) => void): Promise<Response> {
   const url = new URL(req.url);
   await checkReviewLink(env, url, id);
   const s = store(env);
   const rv = await getJson<any>(s, `reviews/${id}.json`);
   if (!rv) throw new CallsError(404, "unknown review");
   if (req.method === "POST") {
-    if (!rv.approved_at) { rv.approved_at = new Date().toISOString(); await putJson(s, `reviews/${id}.json`, rv); }
+    if (!rv.approved_at) { rv.approved_at = new Date().toISOString(); await putJson(s, `reviews/${id}.json`, rv); onApproved?.(id); }
     return Response.redirect(url.toString(), 303);
   }
   const rec = rv.record ?? {};
@@ -492,7 +495,8 @@ export async function reviewPage(req: Request, env: Env, id: string): Promise<Re
     `<tr><td>${h(r.id)}</td><td>${h(r.priority)}</td><td>${h(r.statement)}<div class="q">“${h(r.source?.quote)}” (call ${h(r.source?.call_number)})</div></td></tr>`).join("");
   const qs = (rec.open_questions ?? []).map((q: any) => `<li>${h(q.question)} <span class="m">${h(q.why_it_matters)}</span></li>`).join("");
   const fails = rv.failures?.length ? `<p class="bad">Checks failed:</p><ul>${rv.failures.map((f: string) => `<li>${h(f)}</li>`).join("")}</ul>` : `<p class="ok">All checks passed.</p>`;
-  const approve = rv.approved_at ? `<p class="ok">Approved ${h(rv.approved_at)}.</p>`
+  const built = rv.build?.url ? ` Build: <a href="${h(rv.build.url)}">pull request #${h(rv.build.number)}</a>.` : rv.approved_at && rv.build_error ? ` <span class="bad">Build kick-off failed: ${h(rv.build_error)}</span>` : "";
+  const approve = rv.approved_at ? `<p class="ok">Approved ${h(rv.approved_at)}.${built}</p>`
     : `<form method="post"><button>Approve spec</button></form>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Review: ${h(rv.customer_name)}</title><style>

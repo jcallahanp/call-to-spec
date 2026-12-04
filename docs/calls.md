@@ -9,6 +9,7 @@ flowchart LR
   O --> I["/v1/calls/ingest<br/>store, transcribe, run"]
   I --> N["/v1/calls/notify<br/>email: review link<br/>+ questions draft"]
   N --> R["/review/:id<br/>signed link, Approve"]
+  R --> B["Build kick-off<br/>PR with BUILD-INSTRUCTIONS.md<br/>(no names, no quotes)"]
 ```
 
 1. **Call.** Either you call a customer through the Worker (`POST /v1/calls/dial {to}`: Twilio rings your phone, then the customer), or the customer calls your Twilio number and it is forwarded to your phone. Both hear a recording notice first. The call is recorded in two channels: you on one, the customer on the other, so speaker labels come from the channel, not from guessing.
@@ -73,6 +74,18 @@ Use an R2 bucket bound as `STORE` (recommended) or a KV namespace bound as `STOR
 npx wrangler r2 bucket lifecycle add <bucket> delete-recordings recordings/ --expire-days 90
 ```
 
+## Build kick-off
+
+Approving a review can start the build. The Worker writes `BUILD-INSTRUCTIONS.md` from the approved record and opens a pull request in `BUILDS_REPO` on branch `build/<customer-id>-<date>`, file `builds/<customer-id>/BUILD-INSTRUCTIONS.md`. A workflow in that repo (example: [examples/build-plan.yml](examples/build-plan.yml), Claude Code GitHub Action) reads it and commits `BUILD-PLAN.md` to the same pull request.
+
+The builds repo gets instructions only. The file holds the summary, requirements (EARS statement, priority, acceptance criteria), constraints, assumptions and the open questions marked unresolved. It never holds quotes, speakers, transcript text, call timestamps, phone numbers, or the names of the customer or anyone on the call: the customer is `cust-` plus an HMAC of its slug. Model-written text is not trusted for this:
+
+1. Names (participants, the contact, your `OWNER_NAME`, the customer's slug and company name), phone numbers and `hh:mm:ss` times are replaced.
+2. Any field that repeats 6 or more words in a row of a transcript line (or a whole short line) is reworded by the model in one call; whatever still repeats is masked as `[…]`.
+3. A final check over the whole file looks for all of the above again. If anything is left, nothing is sent and the review shows the error.
+
+Commits are authored as `call-to-spec <call-to-spec@users.noreply.github.com>`. With `APPROVAL_WEBHOOK_URL` set, Approve only sends `{event: "approved", review_id}` to your orchestrator, which then calls `POST /v1/github/pr {review_id}` with the Bearer token. The `/calls` index and the review page link the pull request.
+
 ## Settings
 
 Secrets (`npx wrangler secret put NAME`), all optional until you use the feature:
@@ -85,6 +98,8 @@ Secrets (`npx wrangler secret put NAME`), all optional until you use the feature
 | `DEEPGRAM_API_KEY` | Transcription. |
 | `ANTHROPIC_API_KEY` | The pipeline, server side (the stateless routes still take the key per request). |
 | `RECORDING_WEBHOOK_URL`, `RECORDING_WEBHOOK_AUTH` | Optional orchestrator. The Worker POSTs `{recording_sid, call_sid, duration, channels}` with `Authorization: <RECORDING_WEBHOOK_AUTH>`. |
+| `BUILDS_REPO`, `BUILDS_GITHUB_TOKEN` | Optional build kick-off: `owner/name` of a private repo for build instructions, and a fine-grained token for that repo only (Contents and Pull requests: read and write). `BUILDS_BASE` picks the base branch (default: the repo's default). |
+| `APPROVAL_WEBHOOK_URL`, `APPROVAL_WEBHOOK_AUTH` | Optional orchestrator for approvals: the Worker POSTs `{event: "approved", review_id}` (auth falls back to `RECORDING_WEBHOOK_AUTH`). Without it, Approve opens the build PR itself. |
 | `NTFY_URL`, `NTFY_TOKEN` | Optional push fallback (link only). Anonymous ntfy.sh publishing is rate-limited per IP, and Workers share IPs: use a free ntfy account's access token. |
 
 Plain vars (`[vars]` in your own `wrangler.toml`, or secrets): `PUBLIC_URL` (the Worker's public origin, used to sign Twilio URLs; set it when the Worker sits behind a custom domain), `OWNER_NAME` (your label in transcripts), `RECORDING_NOTICE`, `DIAL_REGIONS`, `DIAL_MAX_PER_HOUR`, `OWNER_DIAL_STIR`, `KEEP_RECORDINGS` (`true` to keep audio; default: transcripts only), `MODEL`, `DEEPGRAM_MODEL`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM`.
@@ -114,6 +129,7 @@ Twilio: set your number's Voice webhook to `POST https://<worker>/twilio/voice`.
 | `POST /v1/calls/notify` | Bearer | `{review_id}` | `{sent: "email" \| "ntfy" \| "none"}` |
 | `POST /v1/calls/alert` | Bearer | `{message}` | `{sent}` (for an orchestrator's error path; no call content) |
 | `POST /v1/contacts` | Bearer | `{phone, name, slug?}` | `{slug, name}` |
+| `POST /v1/github/pr` (owner mode: no `x-github-token`) | Bearer | `{review_id}` of an approved review | `{url, number, branch, customer_id, at, existing}`; idempotent |
 | `POST /twilio/voice`, `/twilio/bridge`, `/twilio/owner-dial`, `/twilio/recording` | Twilio signature | Twilio form | TwiML / 204 |
 | `GET /calls` | signed link (no expiry) | – | HTML index of calls with a Call box |
 | `POST /calls` | same signed link, same origin | form `to` | 303 back to the index (ringing or error) |

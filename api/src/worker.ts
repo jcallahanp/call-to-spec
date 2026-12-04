@@ -4,10 +4,11 @@
 // No security guarantees (see SECURITY.md).
 import { SCHEMA, VERSION, check, questionsMd, run, specMd } from "call-to-spec";
 import * as calls from "./calls.js";
+import * as build from "./build.js";
+import { githubPr } from "./github.js";
 import type { Ctx, Env } from "./calls.js";
 
 const MAX_BODY_BYTES = 1_300_000; // 6 calls x 200,000 characters plus a record, with headroom
-const NAME = /^[A-Za-z0-9_.-]+$/;
 
 class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -38,52 +39,6 @@ function schemaFailures(record: unknown): string[] {
   return check(record as any, {}).filter((f) => f.startsWith("schema:"));
 }
 
-// ---------- GitHub ----------
-function validRepo(repo: unknown): string {
-  if (typeof repo !== "string") throw new HttpError(400, "repo must be owner/name");
-  const parts = repo.split("/");
-  if (parts.length !== 2 || parts.some((p) => !NAME.test(p) || p === "." || p === "..")) throw new HttpError(400, "repo must be owner/name");
-  return repo;
-}
-
-/** A branch name: segments of letters, digits, _ . -, separated by "/", no "." or ".." segments, no "..". */
-function validBranch(name: unknown, what: string): string {
-  if (typeof name !== "string" || name.length > 200 || name.includes("..") || name.endsWith(".lock") ||
-      name.split("/").some((p) => !NAME.test(p) || p === "." || p.startsWith("."))) throw new HttpError(400, `${what} is not a valid branch name`);
-  return name;
-}
-
-function ghClient(repo: string, token: string) {
-  validRepo(repo);
-  return async (path: string, init: RequestInit = {}) => {
-    const r = await fetch(`https://api.github.com/repos/${repo}${path}`, {
-      ...init, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "call-to-spec", "content-type": "application/json" } });
-    const j: any = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new HttpError(r.status === 401 ? 401 : 400, `GitHub ${r.status}: ${j.message ?? ""}`), { gh: r.status });
-    return j;
-  };
-}
-
-async function githubPr(b: any, token: string) {
-  // Opens a PR that adds files on a new branch. b: {repo:"owner/name", base?, branch, title, body?, files:{path:content}}
-  const { repo, branch, title, files } = b ?? {};
-  validRepo(repo); validBranch(branch, "branch");
-  if (b.base !== undefined) validBranch(b.base, "base");
-  if (typeof title !== "string" || !title.trim() || !files || typeof files !== "object" || !Object.keys(files).length) throw new HttpError(400, "need repo, branch, title, files");
-  for (const p of Object.keys(files))
-    if (p.startsWith("/") || p.split("/").some((s) => !s || s === "." || s === "..")) throw new HttpError(400, `bad file path: ${p}`);
-  const gh = ghClient(repo, token);
-  const base = b.base ?? (await gh("")).default_branch;
-  const baseSha = (await gh(`/git/ref/heads/${base}`)).object.sha;
-  const baseTree = (await gh(`/git/commits/${baseSha}`)).tree.sha;
-  const tree = await gh("/git/trees", { method: "POST", body: JSON.stringify({ base_tree: baseTree,
-    tree: Object.entries(files).map(([path, content]) => ({ path, mode: "100644", type: "blob", content: String(content) })) }) });
-  const commit = await gh("/git/commits", { method: "POST", body: JSON.stringify({ message: title, tree: tree.sha, parents: [baseSha] }) });
-  await gh("/git/refs", { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha }) });
-  const pr = await gh("/pulls", { method: "POST", body: JSON.stringify({ title, head: branch, base, body: typeof b.body === "string" ? b.body : "" }) });
-  return { url: pr.html_url, number: pr.number };
-}
-
 // ---------- routes ----------
 function header(req: Request, name: string, hint: string): string {
   const v = req.headers.get(name);
@@ -93,12 +48,13 @@ function header(req: Request, name: string, hint: string): string {
 
 async function route(req: Request, url: URL, env: Env, ctx: Ctx): Promise<Response> {
   if (req.method === "GET" && url.pathname === "/") return json({ name: "call-to-spec API", version: VERSION,
-    docs: "POST /v1/run, /v1/check, /v1/render, /v1/github/pr; GET /v1/schema. Optional call recording: POST /v1/calls/dial, /v1/calls/ingest, /v1/calls/notify, /v1/calls/alert, /v1/contacts; Twilio webhooks /twilio/*, GET /calls (signed index), GET /review/:id",
+    docs: "POST /v1/run, /v1/check, /v1/render, /v1/github/pr; GET /v1/schema. Optional call recording: POST /v1/calls/dial, /v1/calls/ingest, /v1/calls/notify, /v1/calls/alert, /v1/contacts; Twilio webhooks /twilio/*, GET /calls (signed index), GET /review/:id (Approve starts the build kick-off: POST /v1/github/pr {review_id} as owner)",
     byok: true, security: "none guaranteed" });
   if (req.method === "GET" && url.pathname === "/v1/schema") return json(SCHEMA);
   if ((req.method === "GET" || req.method === "POST") && url.pathname === "/calls") return calls.callsIndex(req, env);
   const rid = url.pathname.match(/^\/review\/([0-9a-f-]{36})$/);
-  if (rid && (req.method === "GET" || req.method === "POST")) return calls.reviewPage(req, env, rid[1]);
+  if (rid && (req.method === "GET" || req.method === "POST"))
+    return calls.reviewPage(req, env, rid[1], (id) => ctx.waitUntil(build.onApproved(env, id).catch(() => undefined)));
   if (req.method !== "POST") return bad("not found", 404);
 
   switch (url.pathname) {
@@ -124,6 +80,12 @@ async function route(req: Request, url: URL, env: Env, ctx: Ctx): Promise<Respon
       return json({ spec_md: specMd(b.record), questions_md: questionsMd(b.record) });
     }
     case "/v1/github/pr": {
+      // Owner mode (no x-github-token, Authorization: Bearer <REVIEW_SECRET>, body {review_id}): open the build PR for an
+      // approved review in BUILDS_REPO with the deployer's token (build.ts). Otherwise BYOK: the caller's token and files.
+      if (!req.headers.get("x-github-token") && req.headers.get("authorization")) {
+        calls.requireOwner(req, env);
+        return json(await build.startBuild(env, (await body(req))?.review_id));
+      }
       const token = header(req, "x-github-token", "a GitHub token");
       return json(await githubPr(await body(req), token));
     }
