@@ -55,12 +55,11 @@ Requirements: a Cloudflare account (the free plan is enough to start).
 
 ```sh
 npm ci
-cd api
 npx wrangler login
-npx wrangler deploy
+npm run deploy -w call-to-spec-api
 ```
 
-`wrangler deploy` bundles `api/src/worker.ts` together with the engine and prints the URL: `https://<your-worker>.workers.dev`, where `<your-worker>` is the Worker name (`call-to-spec-api`) followed by your account's workers.dev subdomain. Run `npm run gen -w call-to-spec` first if you deploy with plain `npx wrangler deploy` from a fresh clone; `npm run deploy -w call-to-spec-api` does both.
+`npm run deploy -w call-to-spec-api` generates the engine's schema files (`npm run gen -w call-to-spec`), then runs `wrangler deploy` in `api/`, which bundles `api/src/worker.ts` together with the engine and prints the URL: `https://<your-worker>.workers.dev`, where `<your-worker>` is the Worker name (`call-to-spec-api`) followed by your account's workers.dev subdomain. If you run `npx wrangler deploy` inside `api/` yourself, run `npm run gen` at the repository root first, or the bundle fails with a missing `generated.js` import.
 
 Check it:
 

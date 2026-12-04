@@ -117,9 +117,8 @@ Upload `web/dist/` to any static host. See [self-hosting.md](self-hosting.md).
 ## 6. API on Cloudflare Workers
 
 ```sh
-cd api
 npx wrangler login
-npx wrangler deploy
+npm run deploy -w call-to-spec-api
 ```
 
 Wrangler prints your URL, `https://<your-worker>.workers.dev` (Worker name plus your account's subdomain). Try it (free, no key):

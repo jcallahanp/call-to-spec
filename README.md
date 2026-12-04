@@ -128,9 +128,8 @@ Open http://127.0.0.1:4173. "Run a sample" shows precomputed results with no key
 ### Self-host the API
 
 ```sh
-cd api
 npx wrangler login
-npx wrangler deploy
+npm run deploy -w call-to-spec-api
 ```
 
 This needs a (free) Cloudflare account. Endpoints and examples: [docs/api.md](docs/api.md). There is no public hosted API; you run your own.
