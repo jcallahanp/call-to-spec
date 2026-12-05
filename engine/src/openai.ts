@@ -65,6 +65,6 @@ export async function extractOpenAI(r: ProviderRequest): Promise<RecordV2> {
     }
   }
   const resp = await post(r, { ...base,
-    messages: [{ role: "system", content: promptOnlySystem(r.system, r.schema) }, { role: "user", content: r.user }] });
+    messages: [{ role: "system", content: r.systemOverride ? r.system : promptOnlySystem(r.system, r.schema) }, { role: "user", content: r.user }] });
   return parseModelJson(content(resp));
 }

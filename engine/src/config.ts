@@ -3,17 +3,21 @@
 //   model:    --model    | CTS_MODEL    | provider default  merge: --merge-model    | CTS_MERGE_MODEL    | (same provider: same model)
 //   base URL: --base-url | CTS_BASE_URL                     merge: --merge-base-url | CTS_MERGE_BASE_URL | (same provider: same URL)
 //   json mode (openai-compatible): --json-mode | CTS_JSON_MODE (auto|schema|prompt)
+//   prompt (extract steps only): --system-file | CTS_SYSTEM_FILE (system prompt used verbatim)
+//                                --user-template | CTS_USER_TEMPLATE (native|training|custom with {call_number} {transcript})
 //   keys: anthropic -> ANTHROPIC_API_KEY; openai-compatible -> CTS_API_KEY (optional); claude-code -> none (CLI login)
+import { readFileSync } from "node:fs";
 import { DEFAULT_MODEL, PROVIDERS, type ProviderConfig, type ProviderName } from "./extract.js";
 import { CLAUDE_CODE_DEFAULT_MODEL } from "./claude-code.js";
 
 export interface ModelFlags { provider?: string; model?: string; baseUrl?: string; jsonMode?: string;
-  mergeProvider?: string; mergeModel?: string; mergeBaseUrl?: string }
+  mergeProvider?: string; mergeModel?: string; mergeBaseUrl?: string; systemFile?: string; userTemplate?: string }
 export interface Resolved { extract: ProviderConfig; merge?: ProviderConfig; errors: string[] }
 
 export const MODEL_FLAGS: Record<string, keyof ModelFlags> = {
   "--provider": "provider", "--model": "model", "--base-url": "baseUrl", "--json-mode": "jsonMode",
   "--merge-provider": "mergeProvider", "--merge-model": "mergeModel", "--merge-base-url": "mergeBaseUrl",
+  "--system-file": "systemFile", "--user-template": "userTemplate",
 };
 
 function defaultModel(p: ProviderName): string | undefined {
@@ -36,6 +40,13 @@ export function resolveModels(f: ModelFlags, env: NodeJS.ProcessEnv = process.en
   const model = f.model || env.CTS_MODEL || defaultModel(provider);
   const baseUrl = f.baseUrl || env.CTS_BASE_URL || undefined;
   const extract: ProviderConfig = { provider, model, baseUrl, apiKey: keyFor(provider, env), jsonMode };
+  const systemFile = f.systemFile || env.CTS_SYSTEM_FILE;
+  if (systemFile) { try { extract.system = readFileSync(systemFile, "utf8"); } catch { errors.push(`cannot read system file ${systemFile}`); } }
+  const tpl = f.userTemplate || env.CTS_USER_TEMPLATE;
+  if (tpl) {
+    if (!["native", "training"].includes(tpl) && !tpl.includes("{transcript}")) errors.push(`user template must be native, training or contain {transcript}`);
+    else extract.userTemplate = tpl.replace(/\\n/g, "\n");
+  }
   const validate = (c: ProviderConfig, step: string) => {
     if (c.provider === "anthropic" && !c.apiKey) errors.push(`${step}: set ANTHROPIC_API_KEY to your own Anthropic API key (or put it in a .env file)`);
     if (c.provider === "openai-compatible" && !c.baseUrl) errors.push(`${step}: provider openai-compatible needs --base-url or CTS_BASE_URL`);

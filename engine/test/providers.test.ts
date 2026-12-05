@@ -192,3 +192,33 @@ test("CLI: openai-compatible without a base URL is a usage error", async () => {
   assert.equal(r.code, 64);
   assert.match(r.stderr, /base-url/);
 });
+
+test("prompt overrides: user templates, system file, retry text, merge untouched", async () => {
+  const { userMessage } = await import("../src/extract.js");
+  const t = "[00:01] Ana: hello there all";
+  assert.equal(userMessage(t, undefined, null, 1, "native"), userMessage(t, undefined, null, 1));
+  assert.equal(userMessage(t, undefined, null, 2, "training"), "Transcript (call 2):\n\n" + t);
+  assert.equal(userMessage(t, "x failed", null, 1, "training"),
+    "Transcript (call 1):\n\n" + t + "\n\nYour previous record failed these checks. Fix them:\nx failed");
+  assert.equal(userMessage("$& $1", undefined, null, 1, "T{call_number}:{transcript}"), "T1:$& $1");
+  assert.match(userMessage(t, undefined, { requirements: [] } as any, 2, "training"), /<previous_record>/);
+  const { writeFileSync, mkdtempSync } = await import("node:fs");
+  const { join } = await import("node:path"); const { tmpdir } = await import("node:os");
+  const f = join(mkdtempSync(join(tmpdir(), "cts-")), "sys.txt"); writeFileSync(f, "SYS\n");
+  const r = resolveModels({ provider: "claude-code", systemFile: f, userTemplate: "A\\n{transcript}", mergeProvider: "claude-code" }, {});
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.extract.system, "SYS\n"); assert.equal(r.extract.userTemplate, "A\n{transcript}");
+  assert.equal(r.merge?.system, undefined); assert.equal(r.merge?.userTemplate, undefined);
+  assert.match(resolveModels({ provider: "claude-code", userTemplate: "nope" }, {}).errors[0], /user template/);
+  assert.match(resolveModels({ provider: "claude-code", systemFile: "/nonexistent/x" }, {}).errors[0], /system file/);
+});
+
+test("openai-compatible: system override is sent verbatim in schema and prompt modes; training template", async () => {
+  reset([good]);
+  await extract(call1, { ...cfg(), system: "TRAINED SYSTEM", userTemplate: "training" });
+  assert.equal(oa.requests[0].body.messages[0].content, "TRAINED SYSTEM");
+  assert.equal(oa.requests[0].body.messages[1].content, "Transcript (call 1):\n\n" + call1);
+  reset([good]);
+  await extract(call1, { ...cfg(), system: "TRAINED SYSTEM", jsonMode: "prompt" });
+  assert.equal(oa.requests[0].body.messages[0].content, "TRAINED SYSTEM");
+});

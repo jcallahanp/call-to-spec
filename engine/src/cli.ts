@@ -18,6 +18,7 @@ const USAGE = `call-to-spec ${VERSION}
 Usage:
   call-to-spec run <call1.txt> [call2.txt ...] [--out <dir>] [--model <id>] [--provider <name>] [--base-url <url>]
                    [--json-mode auto|schema|prompt] [--merge-provider <name>] [--merge-model <id>] [--merge-base-url <url>]
+                   [--system-file <path>] [--user-template native|training|<template>]
       Extract a requirements record from one or more call transcripts (oldest first),
       check it, retry once with the failures, and write requirements.json, checks.json,
       SPEC.md and OPEN-QUESTIONS.md to --out (default: out/<name of the last call>).

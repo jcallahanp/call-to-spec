@@ -138,6 +138,7 @@ export function markdown(meta: any, sum: Summary, steps: StepResult[]): string {
 
 const USAGE = `npm run eval -- --set samples|<file.jsonl>|<dir> [--provider anthropic|openai-compatible|claude-code] [--model <id>]
   [--base-url <url>] [--json-mode auto|schema|prompt] [--merge-provider ...] [--merge-model ...] [--merge-base-url ...]
+  [--system-file <path>] [--user-template native|training|<template>]
   [--out <dir>] [--limit <n>] [--ids a,b] [--jobs <n>]
 Writes report.json, report.md and one <case>.call<n>.json per record to --out (default out/eval/<provider>-<timestamp>).`;
 

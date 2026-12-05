@@ -20,6 +20,8 @@ CLI flags beat environment variables, which beat defaults. `./.env` may hold the
 | `--model` | `CTS_MODEL` | `claude-opus-5-5` (anthropic), `opus` (claude-code), none (openai-compatible: required) |
 | `--base-url` | `CTS_BASE_URL` | none (openai-compatible: required, e.g. `http://127.0.0.1:8080/v1`) |
 | `--json-mode` | `CTS_JSON_MODE` | `auto` |
+| `--system-file` | `CTS_SYSTEM_FILE` | built-in prompt (`prompts/extract.md`) |
+| `--user-template` | `CTS_USER_TEMPLATE` | `native` |
 | `--merge-provider` | `CTS_MERGE_PROVIDER` | same as extract |
 | `--merge-model` | `CTS_MERGE_MODEL` | same model if same provider, else that provider's default |
 | `--merge-base-url` | `CTS_MERGE_BASE_URL` | same URL if same provider |
@@ -107,3 +109,10 @@ Sets (`--set`):
 Options: `--out <dir>` (default `out/eval/<provider>-<timestamp>`), `--limit <n>`, `--ids a,b`, `--jobs <n>` (parallel
 cases, default 1), and every model flag above. Output: `report.json`, `report.md` and each final record as
 `<case>.call<n>.json`.
+
+## Matching a fine-tune's training prompt
+
+A fine-tuned model does best on the exact prompt it was trained on. Two options change the extract prompt (not merge):
+
+- `--system-file <path>`: the file's text becomes the system prompt, byte for byte. With `--json-mode prompt` nothing is appended to it, so include the schema yourself.
+- `--user-template`: `native` (default) wraps the transcript in `<transcript call_number="N">` tags. `training` sends `Transcript (call N):` and a blank line, then the transcript. Any other value is a template with `{call_number}` and `{transcript}` (`\n` means a newline). A failed check adds the same retry text in every case. Merge steps always use the native message, so point them at another model with `--merge-provider`.

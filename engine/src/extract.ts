@@ -16,8 +16,21 @@ export function apiSchema(): any {
   return rest;
 }
 
-export function userMessage(transcript: string, feedback?: string, previous?: RecordV2 | null, callNumber = 1): string {
+/** Named user-message templates. {call_number} and {transcript} are filled in. "native" is the built-in wrapper. */
+export const USER_TEMPLATES: Record<string, string> = {
+  native: '<transcript call_number="{call_number}">\n{transcript}\n</transcript>\n\nProduce the requirements record.',
+  training: "Transcript (call {call_number}):\n\n{transcript}",
+};
+
+export function userMessage(transcript: string, feedback?: string, previous?: RecordV2 | null, callNumber = 1,
+  template?: string): string {
   let msg = "";
+  if (template && !previous) {
+    msg = (USER_TEMPLATES[template] ?? template).replace(/\{call_number\}/g, String(callNumber))
+      .split("{transcript}").join(transcript);
+    if (feedback) msg += `\n\nYour previous record failed these checks. Fix them:\n${feedback}`;
+    return msg;
+  }
   if (previous) msg += `<previous_record>\n${JSON.stringify(previous, null, 1)}\n</previous_record>\n\n`;
   msg += `<transcript call_number="${callNumber}">\n${transcript}\n</transcript>\n\n`;
   msg += previous ? "Return the updated record covering all calls (MERGE MODE)." : "Produce the requirements record.";
@@ -34,6 +47,8 @@ export interface ProviderConfig {
   jsonMode?: "auto" | "schema" | "prompt"; // openai-compatible: response_format json_schema, prompt-only JSON, or try schema then prompt
   maxTokens?: number;        // openai-compatible: max_tokens (default 16000)
   browser?: boolean;         // anthropic: true when the key is the visitor's own, used from their browser
+  system?: string;           // replaces the built-in system prompt verbatim (e.g. the exact prompt a fine-tune was trained on)
+  userTemplate?: string;     // "native" (default), "training", or a template with {call_number} and {transcript}; single calls only
 }
 
 export interface ExtractOptions extends ProviderConfig {
@@ -43,7 +58,7 @@ export interface ExtractOptions extends ProviderConfig {
 }
 
 /** What a provider receives: the full prompt split into system + user, the JSON schema, and its config. */
-export interface ProviderRequest extends ProviderConfig { system: string; user: string; schema: any }
+export interface ProviderRequest extends ProviderConfig { system: string; user: string; schema: any; systemOverride?: boolean }
 export type ProviderFn = (req: ProviderRequest) => Promise<RecordV2>;
 
 const registry = new Map<string, ProviderFn>();
@@ -56,7 +71,8 @@ export async function extract(transcript: string, o: ExtractOptions): Promise<Re
   if (!fn) throw new Error(name === "claude-code"
     ? 'provider "claude-code" runs only in Node: import "call-to-spec/claude-code" first'
     : `unknown provider ${JSON.stringify(name)} (one of: ${PROVIDERS.join(", ")})`);
-  return fn({ ...o, system: PROMPT, user: userMessage(transcript, o.feedback, o.previous, o.callNumber ?? 1), schema: apiSchema() });
+  return fn({ ...o, system: o.system ?? PROMPT, systemOverride: o.system !== undefined,
+    user: userMessage(transcript, o.feedback, o.previous, o.callNumber ?? 1, o.userTemplate), schema: apiSchema() });
 }
 
 async function extractAnthropic(r: ProviderRequest): Promise<RecordV2> {
