@@ -12,6 +12,16 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./claude-code": {
+      "types": "./dist/claude-code.d.ts",
+      "default": "./dist/claude-code.js"
+    }
+  },
   "bin": {
     "call-to-spec": "dist/cli.js"
   },
@@ -28,7 +38,8 @@
     "build": "npm run gen && tsc -p .",
     "typecheck": "npm run gen && tsc -p . --noEmit",
     "test": "npm run gen && node --import tsx --test test/*.test.ts",
-    "cli": "npm run gen && tsx src/cli.ts"
+    "cli": "npm run gen && tsx src/cli.ts",
+    "eval": "npm run gen && tsx src/eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

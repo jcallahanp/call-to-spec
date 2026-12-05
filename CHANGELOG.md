@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Model switch ([docs/models.md](docs/models.md)): providers `anthropic` (default, unchanged), `openai-compatible` (any `/v1/chat/completions` server; JSON-schema `response_format` with a prompt-only fallback) and `claude-code` (local `claude -p`, Node only). Chosen by `--provider`/`--model`/`--base-url` or `CTS_PROVIDER`/`CTS_MODEL`/`CTS_BASE_URL`, and in the Worker by `PROVIDER`/`MODEL`/`BASE_URL`; merges can use another model (`--merge-provider`, `MERGE_PROVIDER`). Offline tests with a fake OpenAI-compatible server.
+
+- Eval harness: `npm run eval -- --provider ... --set samples|<file.jsonl>|<dir>` reports format-valid, checks passed on the first try and after one retry, as passed/total records, in JSON and Markdown.
+
 - Optional automatic call recording in the API ([docs/calls.md](docs/calls.md)): Twilio bridge and inbound calls with a recording notice, two-channel recording, Deepgram per-channel transcripts, merge of all calls of a customer, private R2/KV storage, signed review page with Approve, a signed calls index (`GET /calls`) with a Call box, dial-out from the owner's phone via a keypad menu (STIR/SHAKEN-checked), US-only outbound rules and an hourly limit, optional email or push notice.
 
 - Build kick-off: approving a review opens a pull request with a de-identified `BUILD-INSTRUCTIONS.md` in a builds repo (directly, or through an orchestrator via `APPROVAL_WEBHOOK_URL` and `POST /v1/github/pr {review_id}` in owner mode); privacy gate fails closed; example workflow that writes `BUILD-PLAN.md` with the Claude Code GitHub Action ([docs/calls.md](docs/calls.md#build-kick-off)).

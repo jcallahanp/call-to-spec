@@ -3,9 +3,10 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../src/worker.ts";
-import { callsLink, dialTarget, formatTranscript, twilioSignature, type Env } from "../src/calls.ts";
+import { callsLink, dialTarget, formatTranscript, twilioSignature, workerModels, type Env } from "../src/calls.ts";
 import { memoryStore, type KVLike } from "../src/store.ts";
 import { startFakeAnthropic, type FakeAnthropic } from "../../engine/test/fake-anthropic.ts";
+import { startFakeOpenAI, type FakeOpenAI } from "../../engine/test/fake-openai.ts";
 
 const root = new URL("../../", import.meta.url);
 const rec = JSON.parse(readFileSync(new URL("fixtures/good-record.json", root), "utf8"));
@@ -43,14 +44,14 @@ const utterances = t1.split("\n").map((l) => l.match(/^\[(\d\d):(\d\d):(\d\d)\] 
 // The same record with every customer-side speaker named as the contact, as a two-channel transcript labels them.
 const rec2 = JSON.parse(JSON.stringify(rec), (k, v) => (k === "speaker" && v !== "Alex Rivera" ? "Dana Ruiz" : v));
 
-let fake: FakeAnthropic; const realFetch = globalThis.fetch;
+let fake: FakeAnthropic; let oa: FakeOpenAI; const realFetch = globalThis.fetch;
 const seen: { url: string; method: string; auth: string | null; body?: string }[] = [];
 before(async () => {
-  fake = await startFakeAnthropic(); process.env.ANTHROPIC_BASE_URL = fake.url;
+  fake = await startFakeAnthropic(); process.env.ANTHROPIC_BASE_URL = fake.url; oa = await startFakeOpenAI();
   globalThis.fetch = (async (input: any, init: any = {}) => {
     const url = String(input instanceof Request ? input.url : input);
     const method = init.method ?? (input instanceof Request ? input.method : "GET");
-    if (url.startsWith(fake.url)) return realFetch(input, init);
+    if (url.startsWith(fake.url) || url.startsWith(oa.url)) return realFetch(input, init);
     seen.push({ url, method, auth: new Headers(init.headers).get("authorization"), body: typeof init.body === "string" ? init.body : undefined });
     if (url.endsWith("/Calls.json")) return Response.json({ sid: CALL, status: "queued" }, { status: 201 });
     if (/\/Recordings\/RE[0-9a-f]{32}\.wav/.test(url)) return new Response(new Uint8Array([82, 73, 70, 70, 1, 2, 3]));
@@ -61,7 +62,7 @@ before(async () => {
     return new Response("unexpected " + url, { status: 500 });
   }) as typeof fetch;
 });
-after(() => { globalThis.fetch = realFetch; fake.close(); });
+after(() => { globalThis.fetch = realFetch; fake.close(); oa.close(); });
 
 test("call routes answer 501 until configured, 401 without the owner token", async () => {
   assert.equal((await call({}, "/v1/calls/dial", { method: "POST", body: "{}" })).status, 501);
@@ -234,4 +235,28 @@ test("owner calls the Twilio number: keypad menu, then a recorded bridge; others
   assert.match(await (await twilio(env, "/twilio/owner-dial", { CallSid: CALL, From: OWNER, AccountSid: SID, Digits: "9005550100", ...passed })).text(), /Sorry, premium/);
   assert.equal((await twilio(env, "/twilio/owner-dial", { CallSid: CALL, From: CUSTOMER, AccountSid: SID, Digits: "9195550177" })).status, 403);
   assert.match(await (await twilio(env, "/twilio/voice", { CallSid: CALL, From: CUSTOMER, AccountSid: SID })).text(), new RegExp(`<Number>\\${OWNER}</Number>`));
+});
+
+test("workerModels: Anthropic by default; openai-compatible from config; merges may stay on Claude", () => {
+  assert.deepEqual(workerModels({ ANTHROPIC_API_KEY: "ak", MODEL: "m" }), { extract: { provider: "anthropic", apiKey: "ak", model: "m" } });
+  assert.throws(() => workerModels({}), /not configured: ANTHROPIC_API_KEY/);
+  const env = { PROVIDER: "openai-compatible", BASE_URL: "https://student.example/v1", MODEL: "student-8b", PROVIDER_API_KEY: "pk" };
+  assert.deepEqual(workerModels(env), { extract: { provider: "openai-compatible", baseUrl: "https://student.example/v1", model: "student-8b", apiKey: "pk", jsonMode: undefined } });
+  assert.throws(() => workerModels({ ...env, MERGE_PROVIDER: "anthropic" }), /ANTHROPIC_API_KEY/);
+  const m = workerModels({ ...env, MERGE_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "ak" });
+  assert.deepEqual(m.merge, { provider: "anthropic", apiKey: "ak", model: undefined });
+  assert.throws(() => workerModels({ PROVIDER: "openai-compatible", MODEL: "x" }), /BASE_URL/);
+  assert.throws(() => workerModels({ PROVIDER: "claude-code" }), /anthropic or openai-compatible/);
+});
+
+test("ingest with PROVIDER=openai-compatible needs no Anthropic key and calls the configured server", async () => {
+  const env = envWith({ ANTHROPIC_API_KEY: undefined, PROVIDER: "openai-compatible", BASE_URL: oa.url, MODEL: "student-8b" });
+  await owner(env, "/v1/contacts", { phone: CUSTOMER, name: "Dana Ruiz", slug: "larkspur" });
+  await owner(env, "/v1/calls/dial", { to: CUSTOMER });
+  oa.replies = [rec2]; oa.requests = []; const before = fake.requests.length;
+  const s: any = await (await owner(env, "/v1/calls/ingest", { recording_sid: REC, call_sid: CALL })).json();
+  assert.equal(s.passed, true, JSON.stringify(s));
+  assert.equal(oa.requests.length, 1);
+  assert.equal(oa.requests[0].body.model, "student-8b");
+  assert.equal(fake.requests.length, before, "no Anthropic request");
 });

@@ -164,6 +164,7 @@ Alpha, v0.1.0. The record format (schema v2) may change before 1.0. See [CHANGEL
 - [Architecture](docs/architecture.md)
 - [Schema: every field](docs/schema.md)
 - [Checks: what they do and why](docs/checks.md)
+- [Models: Claude, an OpenAI-compatible server, or Claude Code; eval harness](docs/models.md)
 - [API reference](docs/api.md)
 - [Automatic call recording (optional)](docs/calls.md)
 - [Boomi pack: orchestrate calls from your Boomi account (optional)](docs/boomi.md)

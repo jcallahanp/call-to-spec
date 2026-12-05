@@ -102,7 +102,7 @@ Secrets (`npx wrangler secret put NAME`), all optional until you use the feature
 | `APPROVAL_WEBHOOK_URL`, `APPROVAL_WEBHOOK_AUTH` | Optional orchestrator for approvals: the Worker POSTs `{event: "approved", review_id}` (auth falls back to `RECORDING_WEBHOOK_AUTH`). Without it, Approve opens the build PR itself. |
 | `NTFY_URL`, `NTFY_TOKEN` | Optional push fallback (link only). Anonymous ntfy.sh publishing is rate-limited per IP, and Workers share IPs: use a free ntfy account's access token. |
 
-Plain vars (`[vars]` in your own `wrangler.toml`, or secrets): `PUBLIC_URL` (the Worker's public origin, used to sign Twilio URLs; set it when the Worker sits behind a custom domain), `OWNER_NAME` (your label in transcripts), `RECORDING_NOTICE`, `DIAL_REGIONS`, `DIAL_MAX_PER_HOUR`, `OWNER_DIAL_STIR`, `KEEP_RECORDINGS` (`true` to keep audio; default: transcripts only), `MODEL`, `DEEPGRAM_MODEL`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM`.
+Plain vars (`[vars]` in your own `wrangler.toml`, or secrets): `PUBLIC_URL` (the Worker's public origin, used to sign Twilio URLs; set it when the Worker sits behind a custom domain), `OWNER_NAME` (your label in transcripts), `RECORDING_NOTICE`, `DIAL_REGIONS`, `DIAL_MAX_PER_HOUR`, `OWNER_DIAL_STIR`, `KEEP_RECORDINGS` (`true` to keep audio; default: transcripts only), `MODEL`, `PROVIDER`, `BASE_URL`, `JSON_MODE`, `MERGE_PROVIDER`, `MERGE_MODEL`, `MERGE_BASE_URL` (model switch: [models.md](models.md); `PROVIDER_API_KEY` as a secret), `DEEPGRAM_MODEL`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM`.
 
 Bindings in your own config (do not commit account IDs to a public fork):
 

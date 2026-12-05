@@ -1,9 +1,12 @@
 #!/usr/bin/env node
-// call-to-spec command line. `run` calls the Anthropic API with your own key; `check` and `render` are offline.
+// call-to-spec command line. `run` calls a model (default: the Anthropic API with your own key; see docs/models.md);
+// `check` and `render` are offline.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { check } from "./checks.js";
 import { DEFAULT_MODEL } from "./extract.js";
+import "./claude-code.js"; // registers provider "claude-code" (Node only)
+import { describe, MODEL_FLAGS, resolveModels, type ModelFlags } from "./config.js";
 import { VERSION } from "./generated.js";
 import { parseEnv } from "node:util";
 import { run } from "./pipeline.js";
@@ -13,11 +16,17 @@ import type { RecordV2 } from "./types.js";
 const USAGE = `call-to-spec ${VERSION}
 
 Usage:
-  call-to-spec run <call1.txt> [call2.txt ...] [--out <dir>] [--model <id>]
+  call-to-spec run <call1.txt> [call2.txt ...] [--out <dir>] [--model <id>] [--provider <name>] [--base-url <url>]
+                   [--json-mode auto|schema|prompt] [--merge-provider <name>] [--merge-model <id>] [--merge-base-url <url>]
       Extract a requirements record from one or more call transcripts (oldest first),
       check it, retry once with the failures, and write requirements.json, checks.json,
       SPEC.md and OPEN-QUESTIONS.md to --out (default: out/<name of the last call>).
-      Needs ANTHROPIC_API_KEY. Model: --model, else $CTS_MODEL, else ${DEFAULT_MODEL}.
+      Provider (--provider, else $CTS_PROVIDER): anthropic (default; needs ANTHROPIC_API_KEY),
+      openai-compatible (needs --base-url/$CTS_BASE_URL and --model; key in $CTS_API_KEY if the server wants one),
+      claude-code (local \`claude -p\` with your Claude Code login; development and evals).
+      Model: --model, else $CTS_MODEL, else ${DEFAULT_MODEL} (anthropic) / opus (claude-code).
+      --merge-* (or $CTS_MERGE_PROVIDER, $CTS_MERGE_MODEL, $CTS_MERGE_BASE_URL) picks another model for calls 2+.
+      See docs/models.md.
 
   call-to-spec check <requirements.json> <call1.txt> [call2.txt ...]
       Run the deterministic checks on an existing record. Offline, no key needed.
@@ -35,18 +44,18 @@ function usage(msg?: string): never {
 }
 
 function parse(argv: string[]) {
-  const files: string[] = []; let out = ""; let model = "";
+  const files: string[] = []; let out = ""; const flags: ModelFlags = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--out" || a === "--model") {
+    if (a === "--out" || a in MODEL_FLAGS) {
       const v = argv[++i];
       if (!v) usage(`${a} needs a value`);
-      if (a === "--out") out = v; else model = v;
+      if (a === "--out") out = v; else flags[MODEL_FLAGS[a]] = v;
     } else if (a.startsWith("--")) usage(`unknown option ${a}`);
     else files.push(a);
   }
   for (const f of files) if (!existsSync(f)) usage(`file not found: ${f}`);
-  return { files, out, model };
+  return { files, out, flags };
 }
 
 const readRecord = (f: string): RecordV2 => {
@@ -58,28 +67,32 @@ function writeDocs(dir: string, record: RecordV2) {
   writeFileSync(join(dir, "OPEN-QUESTIONS.md"), questionsMd(record));
 }
 
-/** Reads only ANTHROPIC_API_KEY and CTS_MODEL from ./.env, and only if they are not already set. */
+/** Reads only these keys from ./.env, and only if they are not already set. */
+const DOTENV_KEYS = ["ANTHROPIC_API_KEY", "CTS_MODEL", "CTS_PROVIDER", "CTS_BASE_URL", "CTS_API_KEY", "CTS_JSON_MODE",
+  "CTS_MERGE_PROVIDER", "CTS_MERGE_MODEL", "CTS_MERGE_BASE_URL"];
 function loadDotEnv() {
   let text: string;
   try { text = readFileSync(".env", "utf8"); } catch { return; }
   const vars = parseEnv(text);
-  for (const k of ["ANTHROPIC_API_KEY", "CTS_MODEL"]) if (!process.env[k] && vars[k]) process.env[k] = vars[k];
+  for (const k of DOTENV_KEYS) if (!process.env[k] && vars[k]) process.env[k] = vars[k];
 }
 
 async function cmdRun(argv: string[]) {
-  const { files, out: outArg, model: modelArg } = parse(argv);
+  const { files, out: outArg, flags } = parse(argv);
   if (!files.length) usage("give at least one transcript file");
   loadDotEnv();
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) usage("set ANTHROPIC_API_KEY to your own Anthropic API key (or put it in a .env file)");
-  const model = modelArg || process.env.CTS_MODEL || DEFAULT_MODEL;
+  const cfg = resolveModels(flags);
+  if (cfg.errors.length) usage(cfg.errors.join("\n       "));
+  const model = cfg.extract.model;
   const out = outArg || join("out", basename(files[files.length - 1]).replace(/\.[^.]+$/, ""));
   mkdirSync(out, { recursive: true });
-  console.error(`model ${model}; ${files.length} call(s); about 1-2 minutes per call`);
-  const res = await run(files.map((f) => readFileSync(f, "utf8")), { apiKey, model },
+  console.error(`model ${model}${cfg.extract.provider !== "anthropic" ? ` (${describe(cfg.extract)})` : ""}` +
+    `${cfg.merge && files.length > 1 ? `; merges: ${describe(cfg.merge)}` : ""}; ${files.length} call(s); about 1-2 minutes per call`);
+  const res = await run(files.map((f) => readFileSync(f, "utf8")), { ...cfg.extract, merge: cfg.merge },
     (s) => console.error(`call ${s.call} attempt ${s.attempt}: ${s.failures.length ? s.failures.length + " check(s) failed" : "all checks passed"} (${s.seconds}s)`));
   writeFileSync(join(out, "requirements.json"), JSON.stringify(res.record, null, 2) + "\n");
-  writeFileSync(join(out, "checks.json"), JSON.stringify({ model, calls: files, passed: res.passed, attempts: res.log }, null, 2) + "\n");
+  writeFileSync(join(out, "checks.json"), JSON.stringify({ model, provider: cfg.extract.provider,
+    ...(cfg.merge ? { merge: describe(cfg.merge) } : {}), calls: files, passed: res.passed, attempts: res.log }, null, 2) + "\n");
   if (res.record && !res.failures.some((f) => f.startsWith("schema:"))) writeDocs(out, res.record);
   console.log(JSON.stringify({ out, passed: res.passed, failures: res.failures }, null, 2));
   return res.passed ? 0 : 2;

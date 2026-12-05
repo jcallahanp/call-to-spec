@@ -6,7 +6,7 @@
 //   -> POST /v1/calls/ingest: download recording, transcribe per channel, delete the audio (kept only if KEEP_RECORDINGS=true), run the pipeline
 //      over all calls of that customer, store record + SPEC + questions, return a summary
 //   -> POST /v1/calls/notify: email the owner a signed review link and the open-questions draft.
-import { check, extract, questionsMd, run, specMd, type RecordV2 } from "call-to-spec";
+import { check, extract, questionsMd, run, specMd, type ProviderConfig, type RecordV2 } from "call-to-spec";
 import { json as getJson, kvStore, putJson, r2Store, type KVLike, type R2Like, type Store } from "./store.js";
 
 export interface Mailer { send(msg: { to: string; from: string; subject: string; text: string }): Promise<unknown> }
@@ -17,6 +17,10 @@ export interface Env {
   DIAL_REGIONS?: string; DIAL_MAX_PER_HOUR?: string; OWNER_DIAL_STIR?: string;
   DEEPGRAM_API_KEY?: string; DEEPGRAM_MODEL?: string;
   ANTHROPIC_API_KEY?: string; MODEL?: string;
+  // Model switch (docs/models.md): PROVIDER anthropic (default) | openai-compatible (BASE_URL, MODEL, optional PROVIDER_API_KEY,
+  // JSON_MODE). MERGE_PROVIDER / MERGE_MODEL / MERGE_BASE_URL pick another model for merges (e.g. merges stay on Claude).
+  PROVIDER?: string; BASE_URL?: string; PROVIDER_API_KEY?: string; JSON_MODE?: string;
+  MERGE_PROVIDER?: string; MERGE_MODEL?: string; MERGE_BASE_URL?: string;
   REVIEW_SECRET?: string; PUBLIC_URL?: string;
   RECORDING_WEBHOOK_URL?: string; RECORDING_WEBHOOK_AUTH?: string;
   MAILER?: Mailer; NOTIFY_EMAIL_TO?: string; NOTIFY_EMAIL_FROM?: string; NTFY_URL?: string; NTFY_TOKEN?: string;
@@ -254,6 +258,23 @@ export async function addContact(env: Env, b: any): Promise<unknown> {
   return c;
 }
 
+// ---------- model config ----------
+/** Worker env -> provider config for extract and merge steps. claude-code is Node-only, so not offered here. */
+export function workerModels(env: Env): { extract: ProviderConfig; merge?: ProviderConfig } {
+  const one = (provider: string | undefined, model: string | undefined, baseUrl: string | undefined, what: string): ProviderConfig => {
+    const p = provider || "anthropic";
+    if (p === "anthropic") { need(env.ANTHROPIC_API_KEY, "ANTHROPIC_API_KEY"); return { provider: "anthropic", apiKey: env.ANTHROPIC_API_KEY, model }; }
+    if (p !== "openai-compatible") throw new CallsError(501, `${what} must be anthropic or openai-compatible in the Worker`);
+    need(baseUrl && model, `${what === "PROVIDER" ? "" : "MERGE_"}BASE_URL and ${what === "PROVIDER" ? "" : "MERGE_"}MODEL`);
+    return { provider: "openai-compatible", baseUrl, model, apiKey: env.PROVIDER_API_KEY,
+      jsonMode: (env.JSON_MODE as ProviderConfig["jsonMode"]) || undefined };
+  };
+  const extract = one(env.PROVIDER, env.MODEL, env.BASE_URL, "PROVIDER");
+  if (!env.MERGE_PROVIDER && !env.MERGE_MODEL && !env.MERGE_BASE_URL) return { extract };
+  const mp = env.MERGE_PROVIDER || env.PROVIDER, same = (mp || "anthropic") === (env.PROVIDER || "anthropic");
+  return { extract, merge: one(mp, env.MERGE_MODEL || (same ? env.MODEL : undefined), env.MERGE_BASE_URL || (same ? env.BASE_URL : undefined), "MERGE_PROVIDER") };
+}
+
 // ---------- ingest ----------
 export interface IngestSummary { review_id: string; customer: string; call_sid: string; call_number: number; calls_merged: number[];
   passed: boolean; failures: string[]; requirements: number; open_questions: number; review_url: string | null }
@@ -261,7 +282,7 @@ export interface IngestSummary { review_id: string; customer: string; call_sid: 
 /** POST /v1/calls/ingest {recording_sid, call_sid}. Idempotent per call: a stored transcript is reused. */
 export async function ingest(req: Request, env: Env, b: any): Promise<IngestSummary> {
   const s = store(env);
-  need(env.ANTHROPIC_API_KEY, "ANTHROPIC_API_KEY");
+  const models = workerModels(env);
   const callSid = b?.call_sid, recSid = b?.recording_sid;
   if (typeof callSid !== "string" || !SID("CA").test(callSid)) throw new CallsError(400, "call_sid must be a Twilio Call SID");
   const meta = await getJson<CallMeta>(s, `calls/${callSid}.json`);
@@ -303,7 +324,7 @@ export async function ingest(req: Request, env: Env, b: any): Promise<IngestSumm
 
   // Incremental merge: when the last review covered exactly the earlier calls and passed, extract only the new call
   // against it (one model call instead of one per call). Otherwise run the whole pipeline.
-  const o = { apiKey: env.ANTHROPIC_API_KEY!, model: env.MODEL };
+  const o = { ...models.extract, merge: models.merge };
   const latest = await getJson<{ review_id: string }>(s, `customers/${who.slug}/latest.json`);
   const prev = latest ? await getJson<any>(s, `reviews/${latest.review_id}.json`) : null;
   const earlier = chosen.slice(0, -1).map((c) => c.call_sid);
@@ -324,13 +345,13 @@ export async function ingest(req: Request, env: Env, b: any): Promise<IngestSumm
 }
 
 /** Merge the last call onto a record that already passed for the earlier calls: extract -> check -> one retry. */
-async function mergeOnto(texts: string[], previous: RecordV2, o: { apiKey: string; model?: string }) {
+async function mergeOnto(texts: string[], previous: RecordV2, o: ProviderConfig & { merge?: ProviderConfig }) {
   const ts = Object.fromEntries(texts.map((t, i) => [i + 1, t])) as Record<number, string>;
   const n = texts.length; let feedback: string | undefined; let record: RecordV2 | null = null; let failures: string[] = [];
   const log: { call: number; attempt: number; seconds: number; failures: string[] }[] = [];
   for (const attempt of [1, 2]) {
     const t0 = Date.now();
-    record = await extract(texts[n - 1], { ...o, feedback, previous, callNumber: n });
+    record = await extract(texts[n - 1], { ...(o.merge ?? o), feedback, previous, callNumber: n });
     failures = check(record, ts);
     log.push({ call: n, attempt, seconds: Math.round((Date.now() - t0) / 100) / 10, failures });
     if (!failures.length) break;

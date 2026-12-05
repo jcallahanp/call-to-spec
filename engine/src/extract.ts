@@ -1,9 +1,15 @@
-// Transcript (+ optional previous record) -> record, via Claude structured outputs. BYO key.
+// Transcript (+ optional previous record) -> record. The model is pluggable (docs/models.md):
+//   "anthropic"          Claude via the Messages API with structured outputs (default; BYO key).
+//   "openai-compatible"  any /v1/chat/completions server (vLLM, llama.cpp, TGI, hosted fine-tunes): openai.ts.
+//   "claude-code"        local `claude -p` (Claude Code login; Node only): claude-code.ts registers it on import.
 import Anthropic from "@anthropic-ai/sdk";
 import { PROMPT, SCHEMA } from "./generated.js";
+import { extractOpenAI } from "./openai.js";
 import type { RecordV2 } from "./types.js";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
+export const PROVIDERS = ["anthropic", "openai-compatible", "claude-code"] as const;
+export type ProviderName = (typeof PROVIDERS)[number];
 
 export function apiSchema(): any {
   const { $schema, title, ...rest } = SCHEMA;
@@ -19,24 +25,50 @@ export function userMessage(transcript: string, feedback?: string, previous?: Re
   return msg;
 }
 
-export interface ExtractOptions {
-  apiKey: string;
-  model?: string;
+/** Which model answers one step, and how to reach it. */
+export interface ProviderConfig {
+  provider?: ProviderName;   // default "anthropic"
+  apiKey?: string;           // anthropic: required. openai-compatible: optional (sent as Bearer). claude-code: unused.
+  model?: string;            // anthropic: default DEFAULT_MODEL. openai-compatible: required. claude-code: default "opus".
+  baseUrl?: string;          // openai-compatible: e.g. http://127.0.0.1:8080/v1 (required)
+  jsonMode?: "auto" | "schema" | "prompt"; // openai-compatible: response_format json_schema, prompt-only JSON, or try schema then prompt
+  maxTokens?: number;        // openai-compatible: max_tokens (default 16000)
+  browser?: boolean;         // anthropic: true when the key is the visitor's own, used from their browser
+}
+
+export interface ExtractOptions extends ProviderConfig {
   feedback?: string;
   previous?: RecordV2 | null;
   callNumber?: number;
-  browser?: boolean; // true when the key is the visitor's own, used from their browser
 }
 
+/** What a provider receives: the full prompt split into system + user, the JSON schema, and its config. */
+export interface ProviderRequest extends ProviderConfig { system: string; user: string; schema: any }
+export type ProviderFn = (req: ProviderRequest) => Promise<RecordV2>;
+
+const registry = new Map<string, ProviderFn>();
+/** Adds or replaces a provider. claude-code.ts calls this on import (it needs node:child_process). */
+export function registerProvider(name: string, fn: ProviderFn) { registry.set(name, fn); }
+
 export async function extract(transcript: string, o: ExtractOptions): Promise<RecordV2> {
-  const client = new Anthropic({ apiKey: o.apiKey, dangerouslyAllowBrowser: !!o.browser });
+  const name = o.provider ?? "anthropic";
+  const fn = registry.get(name);
+  if (!fn) throw new Error(name === "claude-code"
+    ? 'provider "claude-code" runs only in Node: import "call-to-spec/claude-code" first'
+    : `unknown provider ${JSON.stringify(name)} (one of: ${PROVIDERS.join(", ")})`);
+  return fn({ ...o, system: PROMPT, user: userMessage(transcript, o.feedback, o.previous, o.callNumber ?? 1), schema: apiSchema() });
+}
+
+async function extractAnthropic(r: ProviderRequest): Promise<RecordV2> {
+  if (!r.apiKey) throw new Error('provider "anthropic" needs an API key');
+  const client = new Anthropic({ apiKey: r.apiKey, dangerouslyAllowBrowser: !!r.browser });
   const stream = client.messages.stream({
-    model: o.model ?? DEFAULT_MODEL,
+    model: r.model ?? DEFAULT_MODEL,
     max_tokens: 64000,
-    system: PROMPT,
+    system: r.system,
     thinking: { type: "adaptive" },
-    output_config: { effort: "high", format: { type: "json_schema", schema: apiSchema() } },
-    messages: [{ role: "user", content: userMessage(transcript, o.feedback, o.previous, o.callNumber ?? 1) }],
+    output_config: { effort: "high", format: { type: "json_schema", schema: r.schema } },
+    messages: [{ role: "user", content: r.user }],
   } as any);
   const msg = await stream.finalMessage();
   if (msg.stop_reason === "refusal") {
@@ -48,3 +80,6 @@ export async function extract(transcript: string, o: ExtractOptions): Promise<Re
   if (!text || typeof text.text !== "string") throw new Error(`model returned no text block (stop_reason: ${msg.stop_reason})`);
   try { return JSON.parse(text.text); } catch { throw new Error("model returned text that is not valid JSON"); }
 }
+
+registerProvider("anthropic", extractAnthropic);
+registerProvider("openai-compatible", extractOpenAI);
