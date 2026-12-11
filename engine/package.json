@@ -42,7 +42,7 @@
     "eval": "npm run gen && tsx src/eval.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.16.0",
+    "@anthropic-ai/sdk": "1.18.0",
     "ajv": "8.20.0"
   },
   "devDependencies": {
