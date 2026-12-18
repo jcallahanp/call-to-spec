@@ -23,6 +23,6 @@
     "web": "npm run dev -w call-to-spec-web"
   },
   "devDependencies": {
-    "tsx": "4.23.15"
+    "tsx": "4.23.16"
   }
 }
